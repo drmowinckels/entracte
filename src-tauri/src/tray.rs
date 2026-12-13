@@ -201,8 +201,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let tray_icon = tray_image(TrayIconKind::Normal, std::env::consts::OS)?;
 
     let tray = TrayIconBuilder::with_id("main")
-        .icon(tray_icon)
-        .icon_as_template(icon_is_template(std::env::consts::OS))
+        .icon_templated(tray_icon)
         .menu(&menu)
         .tooltip(tooltip_for(&initial_active))
         .show_menu_on_left_click(true)
@@ -543,8 +542,7 @@ fn spawn_countdown_ticker(app: AppHandle, tray: Arc<TrayIcon<tauri::Wry>>) {
             let icon_kind = tray_icon_kind_for(&snapshot);
             if Some(icon_kind) != last_icon {
                 if let Ok(icon) = tray_image(icon_kind, std::env::consts::OS) {
-                    let _ = tray.set_icon(Some(icon));
-                    let _ = tray.set_icon_as_template(icon_is_template(std::env::consts::OS));
+                    let _ = tray.set_icon_templated(Some(icon));
                 }
                 last_icon = Some(icon_kind);
             }
