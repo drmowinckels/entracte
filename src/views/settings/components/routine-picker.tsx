@@ -25,8 +25,7 @@ export const DIFFICULTIES: { id: RoutineDifficulty; label: string }[] = [
 type RoutineKey = "micro_routine" | "long_routine";
 type CategoriesKey = "micro_routine_categories" | "long_routine_categories";
 type DifficultyKey =
-  | "micro_routine_max_difficulty"
-  | "long_routine_max_difficulty";
+  "micro_routine_max_difficulty" | "long_routine_max_difficulty";
 
 // Per-kind guided-routine picker. Three modes: None (rotate ideas), a
 // specific routine, or Random — which reveals the engine filters (categories

@@ -85,11 +85,7 @@ export function remainingAriaLabel(seconds: number): string {
  * 5. `null` — no milestone reached yet
  */
 export type BreakMilestone =
-  | "halfway"
-  | "one-minute"
-  | "ten-seconds"
-  | "end"
-  | null;
+  "halfway" | "one-minute" | "ten-seconds" | "end" | null;
 
 /** Pick the current milestone from the live break state. Pure
  * function — call from a render to keep the live region in sync. */
