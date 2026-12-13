@@ -1,0 +1,129 @@
+{
+  "manifest_version": 1,
+  "id": "com.drmowinckels.eye-care",
+  "name": "Eye Care",
+  "version": "0.0.1",
+  "author": "Dr. Mowinckel",
+  "description": "Short eye-relief routines for screen breaks — focus shifts, palming, and the 20-20-20 rule.",
+  "kind": "content",
+  "content": {
+    "version": 1,
+    "name": "Eye Care",
+    "hints": {
+      "micro_physical": [
+        "Look out of the window and let your eyes wander to the horizon."
+      ]
+    },
+    "routines": [
+      {
+        "id": "twenty-twenty-twenty",
+        "label": "20-20-20 reset",
+        "kind": "micro",
+        "category": "eyes",
+        "difficulty": "gentle",
+        "steps": [
+          {
+            "text": "Look at something about 6 metres (20 ft) away.",
+            "seconds": 20,
+            "asset": "look-far",
+            "sound": "chime"
+          },
+          {
+            "text": "Soften your gaze and blink slowly several times.",
+            "seconds": 10,
+            "asset": "relax-gaze"
+          },
+          {
+            "text": "Keep looking far — let your eyes fully relax.",
+            "seconds": 15,
+            "asset": "look-far"
+          }
+        ]
+      },
+      {
+        "id": "palming",
+        "label": "Palming",
+        "kind": "micro",
+        "category": "eyes",
+        "difficulty": "gentle",
+        "steps": [
+          {
+            "text": "Rub your palms together until they feel warm.",
+            "seconds": 10,
+            "sound": "chime",
+            "asset": "palm-rub"
+          },
+          {
+            "text": "Cup them gently over closed eyes — no pressure.",
+            "seconds": 20,
+            "asset": "palming"
+          },
+          {
+            "text": "Breathe slowly and rest in the darkness.",
+            "seconds": 20
+          }
+        ]
+      },
+      {
+        "id": "focus-shift",
+        "label": "Near & far focus",
+        "kind": "micro",
+        "category": "eyes",
+        "difficulty": "gentle",
+        "steps": [
+          {
+            "text": "Hold a thumb up close and focus on it.",
+            "seconds": 10,
+            "asset": "focus-shift",
+            "sound": "chime"
+          },
+          {
+            "text": "Shift your focus to something far away.",
+            "seconds": 10,
+            "asset": "focus-shift"
+          },
+          {
+            "text": "Trace a slow figure-eight with your eyes.",
+            "seconds": 15,
+            "asset": "figure-eight"
+          }
+        ]
+      }
+    ]
+  },
+  "assets": [
+    {
+      "id": "chime",
+      "sha256": "b2495df099d913c34e9b75f0382c08270a03f14d2cb93ec3cb12f983845570f8"
+    },
+    {
+      "id": "figure-eight",
+      "sha256": "a77565984157576ab18fec5bf043c548fdafad048d543ee1239ae8c799bb30df"
+    },
+    {
+      "id": "focus-shift",
+      "sha256": "1fe77a02d2c6816074e7c8e9d7d05ae95eb7862de1b52e09322ce7631e4e29c5"
+    },
+    {
+      "id": "look-far",
+      "sha256": "94b5892a40b434e9d93e1e9d0d284f8a2fd5046329281a2c641afa34fff2e448"
+    },
+    {
+      "id": "palm-rub",
+      "sha256": "baabb92b60d0146407fdec05217834946d3ab7162e48673b41795eade51f7d8e"
+    },
+    {
+      "id": "palming",
+      "sha256": "dabc69819e60cd636d1eed068612b8495a145fb04a0baedb4fe346f35a8e4b61"
+    },
+    {
+      "id": "relax-gaze",
+      "sha256": "581734dc9326c8f323ddf1d1aae9522a40187d5fb4575fdec670bbe2824f693e"
+    }
+  ],
+  "signature": {
+    "alg": "ed25519",
+    "public_key": "AsA2XTlMP1eAqVJEkqPb588qKCIS3RehcervlCbzeHY=",
+    "sig": "PNPIgojT7A3SkkRwRcE6UidhvJ8EEhpIIbpiNUIJYR5mEJYsW1+AS0icUB2xeOQdq96SQnp4bhOu9L+HsnbnBQ=="
+  }
+}
