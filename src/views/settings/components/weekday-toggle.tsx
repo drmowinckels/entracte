@@ -40,7 +40,7 @@ export function WeekdayToggle({
               type="button"
               className={`weekday-chip${active ? " active" : ""}`}
               aria-pressed={active}
-              aria-label={day.name}
+              aria-label={`${day.abbr}, ${day.name}`}
               disabled={disabled}
               onClick={() => onChange(toggleDay(mask, day.bit))}
             >
