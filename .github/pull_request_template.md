@@ -9,7 +9,7 @@
 
 ## Risk
 
-Tier: T0 <!-- T0, T1 or T2 with one line on why. See .github/RISK_TIERS.md -->
+Tier: T? <!-- replace ? with 0, 1 or 2 with one line on why. See .github/RISK_TIERS.md -->
 
 ## How to revert
 
