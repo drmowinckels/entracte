@@ -21,7 +21,7 @@ The Schedule tab covers when breaks happen.
 - **Active hours** — limit breaks to a daily time range (Bedtime ignores this and uses its own window).
 - **Micro breaks** — an **enable** toggle, **schedule** (interval, fixed times, or both), interval / duration, plus an advanced control for idle reset. (How a break is _delivered_ — overlay / windowed / notification — and its enforcement now live on the **Breaks** tab.)
 - **Long breaks** — same shape as Micro breaks.
-- **Bedtime** — start/end window and reminder cadence. Inside the window, Entracte fires a Sleep prompt instead of Micro/Long breaks. Sleep prompts are always enforceable — they ignore Do Not Disturb and camera state.
+- **Bedtime** — start/end window and reminder cadence. Inside the window, Entracte fires a Sleep prompt instead of Micro/Long breaks. Launching Entracte inside the window, or waking the computer from a sleep of an hour or more, does not prompt — the reminder is for working late, not for starting your morning early. Sleep prompts are always enforceable — they ignore Do Not Disturb and camera state.
 - **Daily screen time** — a cumulative-budget nudge that fires once you've accumulated a configurable amount of active time across the day. Different from breaks. The counter ticks only while you're actually at the keyboard, resets at local midnight, and survives restarts. A small progress bar in the same section shows today's total against the budget.
 - **Show advanced scheduling** (collapsible) — **Input-aware scheduling**: delay a break if you're mid-keystroke (with grace and max deferral), and pause the break countdown while you're typing.
 
