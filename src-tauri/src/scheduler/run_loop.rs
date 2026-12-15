@@ -18,10 +18,10 @@ use super::screen_time::{persist_screen_time, rollover_if_new_day, should_remind
 use super::session_lock;
 use super::settings::{delivery_for, Settings};
 use super::timers::{
-    current_minutes, current_weekday, decide_bedtime, interval_break_due, local_today_string,
-    prebreak_warn_due, reanchor_intervals_on_resume, record_scheduled_fire,
-    should_defer_for_typing, should_fire_fixed_now, work_window_active, BedtimeAction,
-    BedtimeWindow, PrebreakGate,
+    bedtime_entered_away_after_tick, current_minutes, current_weekday, decide_bedtime, in_window,
+    interval_break_due, local_today_string, prebreak_warn_due, reanchor_intervals_on_resume,
+    record_scheduled_fire, should_defer_for_typing, should_fire_fixed_now, work_window_active,
+    BedtimeAction, BedtimeWindow, PrebreakGate,
 };
 use super::types::{BreakDelivery, BreakEvent, BreakKind, SuppressReason};
 use super::Scheduler;
@@ -73,6 +73,7 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
     // stop re-querying (and re-spamming) a windowing-system extension
     // that isn't there. See `IdleProbeBackoff`.
     let mut idle_backoff = IdleProbeBackoff::new();
+    let mut first_tick = true;
 
     loop {
         sleep(Duration::from_secs(1)).await;
@@ -88,6 +89,7 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
             log::info!("scheduler: resumed from suspend after {gap}s gap");
         }
         last_tick_wall = now_wall;
+        let app_was_away = resumed_from_suspend || std::mem::take(&mut first_tick);
 
         // Early-out while an import is mid-flight. This is an
         // optimisation, not the actual safety mechanism — the
@@ -198,7 +200,13 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
         // matches yesterday's stored entry. No explicit reset needed here.
 
         let bedtime_decision = {
-            let t = sched.timers.lock().await;
+            let mut t = sched.timers.lock().await;
+            t.bedtime_entered_away = bedtime_entered_away_after_tick(
+                t.bedtime_entered_away,
+                s.bedtime_enabled
+                    && in_window(now_min, s.bedtime_start_minutes, s.bedtime_end_minutes),
+                app_was_away,
+            );
             decide_bedtime(
                 BedtimeWindow {
                     enabled: s.bedtime_enabled,
@@ -209,7 +217,7 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
                 now_min,
                 t.last_sleep,
                 now,
-                resumed_from_suspend,
+                t.bedtime_entered_away,
             )
         };
         if !matches!(bedtime_decision, BedtimeAction::NotInWindow) {
@@ -229,15 +237,6 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
                 t.last_long = Instant::now();
                 t.micro_deferred_since = None;
                 t.long_deferred_since = None;
-                // On the wake tick we demoted a stale catch-up fire to a
-                // reset; re-anchor `last_sleep` to now so the next (no
-                // longer "resumed") tick doesn't immediately re-fire on
-                // the same huge elapsed interval. Normal in-interval
-                // resets leave `last_sleep` alone so the re-prompt cadence
-                // keeps counting from the real last fire.
-                if resumed_from_suspend {
-                    t.last_sleep = Some(Instant::now());
-                }
             }
             // Bedtime has its own tray snapshot (`TrayCountdownSnapshot::Bedtime`),
             // so we don't need to store a `SuppressReason` here — the

@@ -24,7 +24,7 @@ flowchart TD
 ```
 
 1. **Pause state** — `Running` or `PausedUntil(Option<Instant>)`. `None` means indefinite. Auto-resumes when the deadline expires and emits `pause:changed`.
-2. **Bedtime window** — if active and local time is inside the window, fire a `Sleep` break every `bedtime_interval_secs`. Always enforceable.
+2. **Bedtime window** — if active and local time is inside the window, fire a `Sleep` break every `bedtime_interval_secs`. Always enforceable. If the window was entered while the machine slept or before the app launched, the whole occurrence stays quiet (breaks are still suppressed) until the window is exited.
 3. **Active hours** — if `work_window_enabled` and local time is _outside_ the window, skip.
 4. **Do Not Disturb** — `dnd::is_active()` (macOS + Windows).
 5. **Camera in use** — `camera_active` atomic, updated by a background monitor thread.

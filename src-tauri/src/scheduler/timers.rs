@@ -29,6 +29,11 @@ pub struct BreakTimers {
     /// that no longer exists on the wall clock.
     pub last_micro_fixed_fire: Option<(String, u32)>,
     pub last_long_fixed_fire: Option<(String, u32)>,
+    /// True while the current bedtime-window occurrence was entered with
+    /// the machine asleep or the app not running. Such an occurrence never
+    /// prompts: waking or launching inside the window is the start of a
+    /// session, not working late (#61). Cleared when the window is exited.
+    pub bedtime_entered_away: bool,
 }
 
 impl BreakTimers {
@@ -50,6 +55,7 @@ impl BreakTimers {
             last_skipped_or_postponed: None,
             last_micro_fixed_fire: None,
             last_long_fixed_fire: None,
+            bedtime_entered_away: false,
         }
     }
 }
@@ -353,21 +359,17 @@ pub struct BedtimeWindow {
 /// `last_sleep == None` always fires on the first tick of the window —
 /// the cap only kicks in for re-prompts.
 ///
-/// `resumed_from_suspend` is `true` on the single tick that follows a
-/// wake from sleep (detected via a wall-clock jump in the run loop). The
-/// monotonic `last_sleep` anchor can show an arbitrarily large elapsed
-/// interval across a suspend, which would otherwise fire a stale catch-up
-/// prompt the instant the lid opens. When we've *already* prompted this
-/// window (`last_sleep` is `Some`), we demote that catch-up to
-/// `ResetTimersOnly` so opening the laptop mid-window stays quiet. A
-/// first entry into the window (`last_sleep` is `None`, e.g. the laptop
-/// was closed before bedtime and opened inside it) still fires normally.
+/// `entered_away` is [`BreakTimers::bedtime_entered_away`]: the window was
+/// entered while the machine slept or before the app launched. The whole
+/// occurrence is demoted to `ResetTimersOnly`, so a 22:00–09:00 window
+/// stays quiet all morning after a wake at 07:00 instead of re-prompting
+/// every `interval_secs` until 09:00.
 pub fn decide_bedtime(
     window: BedtimeWindow,
     now_min: u32,
     last_sleep_fire: Option<Instant>,
     now: Instant,
-    resumed_from_suspend: bool,
+    entered_away: bool,
 ) -> BedtimeAction {
     if !window.enabled || !in_window(now_min, window.start_min, window.end_min) {
         return BedtimeAction::NotInWindow;
@@ -376,14 +378,22 @@ pub fn decide_bedtime(
         None => true,
         Some(t) => now.saturating_duration_since(t) >= Duration::from_secs(window.interval_secs),
     };
-    if should_fire {
-        if resumed_from_suspend && last_sleep_fire.is_some() {
-            return BedtimeAction::ResetTimersOnly;
-        }
+    if should_fire && !entered_away {
         BedtimeAction::Fire
     } else {
         BedtimeAction::ResetTimersOnly
     }
+}
+
+/// Carry the `entered_away` flag across one tick. It latches on while the
+/// window is active if the app was away this tick (first tick after launch,
+/// or a wake from suspend) and clears as soon as the window is exited.
+pub fn bedtime_entered_away_after_tick(
+    prev: bool,
+    in_bedtime_window: bool,
+    app_was_away: bool,
+) -> bool {
+    in_bedtime_window && (prev || app_was_away)
 }
 
 /// Decide whether a due break should be delayed because the user is
@@ -1221,18 +1231,18 @@ mod tests {
     }
 
     #[test]
-    fn bedtime_resume_from_suspend_does_not_refire_after_prior_prompt() {
+    fn bedtime_entered_away_never_fires_even_after_prior_prompt() {
         // Issue #61: prompt fired in the evening (last_sleep = Some), the
         // laptop slept for hours, and the user opens it still inside the
         // overnight window. The monotonic elapsed dwarfs the interval, so
-        // the plain rule would fire — but the wake tick must stay quiet.
+        // the plain rule would fire — but the occurrence must stay quiet.
         let last = Instant::now();
         let now = last + Duration::from_secs(8 * 3600);
         assert_eq!(
             decide_bedtime(window_2209(), 8 * 60, Some(last), now, true),
             BedtimeAction::ResetTimersOnly
         );
-        // Without the resume flag the same inputs would (wrongly, for the
+        // Without the flag the same inputs would (wrongly, for the
         // user) re-fire — proving the flag is what suppresses it.
         assert_eq!(
             decide_bedtime(window_2209(), 8 * 60, Some(last), now, false),
@@ -1241,25 +1251,33 @@ mod tests {
     }
 
     #[test]
-    fn bedtime_resume_into_first_entry_still_fires() {
-        // Laptop closed before bedtime, opened inside the window: no prompt
-        // has fired this window (last_sleep = None), so even a wake tick
-        // should fire the first reminder.
+    fn bedtime_entered_away_stays_quiet_on_first_entry_too() {
+        // Laptop closed before bedtime, opened inside the window, or the
+        // app launched at login inside it: no prompt this occurrence, since
+        // the user is starting a session rather than working late.
         let now = Instant::now();
         assert_eq!(
-            decide_bedtime(window_2209(), 23 * 60, None, now, true),
-            BedtimeAction::Fire
+            decide_bedtime(window_2209(), 7 * 60, None, now, true),
+            BedtimeAction::ResetTimersOnly
         );
     }
 
     #[test]
-    fn bedtime_resume_outside_window_is_noop() {
-        // A wake well outside the window is still just NotInWindow.
+    fn bedtime_entered_away_outside_window_is_noop() {
         let now = Instant::now();
         assert_eq!(
             decide_bedtime(window_2209(), 12 * 60, Some(now), now, true),
             BedtimeAction::NotInWindow
         );
+    }
+
+    #[test]
+    fn bedtime_entered_away_latches_inside_window_and_clears_outside() {
+        assert!(bedtime_entered_away_after_tick(false, true, true));
+        assert!(bedtime_entered_away_after_tick(true, true, false));
+        assert!(!bedtime_entered_away_after_tick(false, true, false));
+        assert!(!bedtime_entered_away_after_tick(true, false, false));
+        assert!(!bedtime_entered_away_after_tick(false, false, true));
     }
 
     fn dirty_timers() -> BreakTimers {
