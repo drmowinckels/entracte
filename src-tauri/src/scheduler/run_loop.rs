@@ -73,7 +73,9 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
     // stop re-querying (and re-spamming) a windowing-system extension
     // that isn't there. See `IdleProbeBackoff`.
     let mut idle_backoff = IdleProbeBackoff::new();
-    let mut first_tick = true;
+    // Stays set until the bedtime block consumes it, so a wake or launch
+    // that lands on a paused or import tick is not lost.
+    let mut app_was_away = true;
 
     loop {
         sleep(Duration::from_secs(1)).await;
@@ -89,7 +91,7 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
             log::info!("scheduler: resumed from suspend after {gap}s gap");
         }
         last_tick_wall = now_wall;
-        let app_was_away = resumed_from_suspend || std::mem::take(&mut first_tick);
+        app_was_away |= resumed_from_suspend;
 
         // Early-out while an import is mid-flight. This is an
         // optimisation, not the actual safety mechanism — the
@@ -205,7 +207,7 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
                 t.bedtime_entered_away,
                 s.bedtime_enabled
                     && in_window(now_min, s.bedtime_start_minutes, s.bedtime_end_minutes),
-                app_was_away,
+                std::mem::take(&mut app_was_away),
             );
             decide_bedtime(
                 BedtimeWindow {
