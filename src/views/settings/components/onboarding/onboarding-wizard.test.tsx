@@ -132,7 +132,7 @@ describe("OnboardingWizard", () => {
     });
     await advanceTo(user, 2);
     expect(screen.getByText("On these days")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Sunday" }));
+    await user.click(screen.getByRole("button", { name: /Sunday/ }));
     expect(update).toHaveBeenCalledWith("work_days_mask", 0b011_1111);
   });
 

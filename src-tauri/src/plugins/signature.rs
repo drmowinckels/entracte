@@ -139,6 +139,19 @@ mod tests {
         manifest.signature.sig = BASE64_STANDARD.encode(sig.to_bytes());
     }
 
+    /// A content pack signed by the external Python signer (entracte-plugins,
+    /// `tools/sign.py`) under ed25519-dalek 2. Asset blobs are stripped since
+    /// the payload excludes them; everything else is byte-for-byte the shipped
+    /// manifest. Guards the verifier against a dependency bump changing what it
+    /// accepts, which the sign-then-verify tests above cannot see.
+    const SIGNED_PACK: &str = include_str!("fixtures/eye-care-signed.json");
+
+    #[test]
+    fn verifies_a_pack_signed_by_the_external_signer() {
+        let m: Manifest = serde_json::from_str(SIGNED_PACK).expect("fixture parses");
+        assert_eq!(verify_signature(&m, None), Ok(()));
+    }
+
     #[test]
     fn sha256_is_stable_and_32_bytes() {
         let a = sha256(b"hello");

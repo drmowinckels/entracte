@@ -59,8 +59,8 @@ describe("ScheduleTab active-hours weekday picker", () => {
       work_window_enabled: true,
       work_days_mask: 0b001_1111,
     });
-    const monday = screen.getByRole("button", { name: "Monday" });
-    const saturday = screen.getByRole("button", { name: "Saturday" });
+    const monday = screen.getByRole("button", { name: /Monday/ });
+    const saturday = screen.getByRole("button", { name: /Saturday/ });
     expect(monday.getAttribute("aria-pressed")).toBe("true");
     expect(saturday.getAttribute("aria-pressed")).toBe("false");
   });
@@ -71,7 +71,7 @@ describe("ScheduleTab active-hours weekday picker", () => {
       work_window_enabled: true,
       work_days_mask: 0b111_1111,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Saturday" }));
+    fireEvent.click(screen.getByRole("button", { name: /Saturday/ }));
     // Saturday is bit 5: 0b111_1111 ^ (1 << 5) = 0b101_1111 = 95.
     expect(update).toHaveBeenCalledWith("work_days_mask", 0b101_1111);
   });
@@ -82,7 +82,7 @@ describe("ScheduleTab active-hours weekday picker", () => {
       work_days_mask: 0b111_1111,
     });
     expect(
-      (screen.getByRole("button", { name: "Monday" }) as HTMLButtonElement)
+      (screen.getByRole("button", { name: /Monday/ }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
   });
