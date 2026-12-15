@@ -40,6 +40,9 @@ fn import_pending(flag: &AtomicBool) -> bool {
 /// one after a wake from suspend. Well clear of the 1s cadence and any
 /// scheduler jitter, but far below the smallest useful bedtime interval.
 const SUSPEND_GAP_THRESHOLD: Duration = Duration::from_secs(30);
+// A gap this long inside the bedtime window is a night's sleep, not a lid
+// closed for a moment mid-session; see `BreakTimers::bedtime_entered_away`.
+const BEDTIME_AWAY_GAP: Duration = Duration::from_secs(60 * 60);
 
 /// Whether the gap between the previous tick's wall clock and `now`
 /// indicates a wake from suspend (or a forward clock leap). Pulled out
@@ -73,8 +76,8 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
     // stop re-querying (and re-spamming) a windowing-system extension
     // that isn't there. See `IdleProbeBackoff`.
     let mut idle_backoff = IdleProbeBackoff::new();
-    // Stays set until the bedtime block consumes it, so a wake or launch
-    // that lands on a paused or import tick is not lost.
+    // Stays set until the bedtime block consumes it, so a launch or long
+    // wake that lands on a paused or import tick is not lost.
     let mut app_was_away = true;
 
     loop {
@@ -90,8 +93,8 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
                 .unwrap_or(0);
             log::info!("scheduler: resumed from suspend after {gap}s gap");
         }
+        app_was_away |= resumed_after_gap(last_tick_wall, now_wall, BEDTIME_AWAY_GAP);
         last_tick_wall = now_wall;
-        app_was_away |= resumed_from_suspend;
 
         // Early-out while an import is mid-flight. This is an
         // optimisation, not the actual safety mechanism — the

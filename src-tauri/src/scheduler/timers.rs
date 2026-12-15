@@ -30,9 +30,11 @@ pub struct BreakTimers {
     pub last_micro_fixed_fire: Option<(String, u32)>,
     pub last_long_fixed_fire: Option<(String, u32)>,
     /// True while the current bedtime-window occurrence was entered with
-    /// the machine asleep or the app not running. Such an occurrence never
-    /// prompts: waking or launching inside the window is the start of a
-    /// session, not working late (#61). Cleared when the window is exited.
+    /// the app not running, or the machine slept for an hour or more inside
+    /// it. Such an occurrence never prompts: launching or waking from a
+    /// night's sleep inside the window is the start of a session, not
+    /// working late (#61). A short lid-close mid-session does not count, so
+    /// the late-night cadence survives it. Cleared when the window is exited.
     pub bedtime_entered_away: bool,
 }
 
@@ -360,7 +362,8 @@ pub struct BedtimeWindow {
 /// the cap only kicks in for re-prompts.
 ///
 /// `entered_away` is [`BreakTimers::bedtime_entered_away`]: the window was
-/// entered while the machine slept or before the app launched. The whole
+/// entered before the app launched, or the machine slept for an hour or
+/// more inside it. The whole
 /// occurrence is demoted to `ResetTimersOnly`, so a 22:00–09:00 window
 /// stays quiet all morning after a wake at 07:00 instead of re-prompting
 /// every `interval_secs` until 09:00.
@@ -387,7 +390,7 @@ pub fn decide_bedtime(
 
 /// Carry the `entered_away` flag across one tick. It latches on while the
 /// window is active if the app was away this tick (first tick after launch,
-/// or a wake from suspend) and clears as soon as the window is exited.
+/// or a wake from a long suspend) and clears as soon as the window is exited.
 pub fn bedtime_entered_away_after_tick(
     prev: bool,
     in_bedtime_window: bool,
