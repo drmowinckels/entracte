@@ -74,7 +74,7 @@ src/
 
 All settings live in `scheduler::Settings`, exposed via `get_settings` / `update_settings` Tauri commands. Persisted via [config.rs](../src-tauri/src/config.rs) to `app_config_dir/settings.json` on every update (atomic write through a `.tmp` rename). Unknown / missing fields fall back to `Settings::default()` via `#[serde(default)]`, so adding fields is forward-compatible.
 
-Pause state is persisted via [pause_store.rs](../src-tauri/src/pause_store.rs) so a "Pause indefinitely" survives an app restart.
+Pause state is persisted via [pause_store.rs](../src-tauri/src/pause_store.rs) so a "Pause indefinitely" survives an app restart. The snapshot stores a timed deadline as epoch seconds, and the run loop re-reads it on the first tick after a suspend (`pause::resync_after_suspend`): `Instant` does not advance while macOS sleeps, so the in-memory deadline would otherwise end late by the length of the sleep.
 
 Helper components in [src/views/settings/components/rows.tsx](../src/views/settings/components/rows.tsx):
 

@@ -383,7 +383,7 @@ mod tests {
             let (_dir, app, sched) = mock_app_with_scheduler(Settings::default());
             let before = std::time::Instant::now();
             execute_hotkey_action(app.handle(), &sched, HotkeyAction::Pause30m).await;
-            let state = sched.pause_state.lock().await.clone();
+            let state = *sched.pause_state.lock().await;
             match state {
                 PauseState::PausedUntil(Some(until)) => {
                     // ~30 minutes out, with slack for execution time.
