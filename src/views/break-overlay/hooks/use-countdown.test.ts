@@ -56,6 +56,34 @@ describe("useCountdown", () => {
     expect(setRemaining).toHaveBeenCalledTimes(1);
   });
 
+  it("catches up on wall-clock time lost to sleep when the tick finally fires", () => {
+    let remaining = 600;
+    const setRemaining = vi.fn((next: number | ((prev: number) => number)) => {
+      remaining = typeof next === "function" ? next(remaining) : next;
+    });
+    renderHook(() =>
+      useCountdown(
+        makeBreak(),
+        remaining,
+        false,
+        DEFAULT_OVERLAY_SETTINGS,
+        setRemaining,
+        vi.fn(),
+        vi.fn(),
+        {
+          invoke:
+            vi.fn() as unknown as typeof import("@tauri-apps/api/core").invoke,
+          playSound: vi.fn(),
+        },
+      ),
+    );
+    act(() => {
+      vi.setSystemTime(Date.now() + 3600_000);
+      vi.advanceTimersByTime(1000);
+    });
+    expect(remaining).toBe(0);
+  });
+
   it("does not decrement while paused", () => {
     const setRemaining = vi.fn();
     renderHook(() =>

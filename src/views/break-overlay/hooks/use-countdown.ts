@@ -52,21 +52,14 @@ function endChimeConfig(
  *
  * This countdown is **authoritative** for when an auto-completing break
  * ends — there is no backend watchdog. Reaching zero here is what fires the
- * `end_break` IPC (via `dismiss`), which emits `break:end`. The number is
- * deliberately a plain per-second decrement, NOT a wall-clock
- * `remaining = end - now`, because the decrement makes the typing-pause free
- * — a paused second is just a skipped tick (see `paused` below) — whereas an
- * `end - now` model would keep counting through a pause and need separate
- * paused-time accounting to stay correct.
+ * `end_break` IPC (via `dismiss`), which emits `break:end`.
  *
- * The trade-off: if the OS throttles the renderer's timers — the machine
- * sleeps mid-break, or a non-enforcing overlay is backgrounded — the tick
- * stretches, so the break can end *late* by roughly the throttled gap.
- * Enforcing breaks hold the foreground (not throttled); the residual case is
- * sleep during a break. A robust fix would be a backend deadline that ends
- * the break regardless of the renderer; see issue tracker. Until then this is
- * a known limitation, documented so a "fix" that switches to wall-clock
- * doesn't silently reintroduce the typing-pause bug.
+ * Each tick subtracts the wall-clock seconds elapsed since it was armed,
+ * not a fixed 1. Renderer timers stop while the machine sleeps or the
+ * webview is throttled, so a fixed decrement made a 10-minute break resume
+ * where it left off after an hour-long sleep. The anchor is taken when the
+ * tick is armed, and no tick is armed while `paused`, so paused seconds are
+ * never counted — the typing pause stays free without separate accounting.
  */
 export function useCountdown(
   active: BreakEvent | null,
@@ -141,7 +134,11 @@ export function useCountdown(
       return;
     }
     if (paused) return;
-    const t = setTimeout(() => setRemaining((r) => r - 1), 1000);
+    const armedAt = Date.now();
+    const t = setTimeout(() => {
+      const elapsed = Math.max(1, Math.round((Date.now() - armedAt) / 1000));
+      setRemaining((r) => Math.max(0, r - elapsed));
+    }, 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, remaining, paused]);
