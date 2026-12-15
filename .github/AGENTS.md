@@ -54,7 +54,7 @@ src/
 **Scheduler tick** (1Hz) runs through a priority cascade in this order — first match wins, all others reset their timers:
 
 1. **Pause state** — `PauseState::Running` vs `PausedUntil(Option<Instant>)` (`None` = indefinite). Auto-resumes when deadline expires and emits `pause:changed`.
-2. **Bedtime window** — if active and current local time is inside, fires `BreakKind::Sleep` every `bedtime_interval_secs` (always enforceable, dedicated hint pool).
+2. **Bedtime window** — if active and current local time is inside, fires `BreakKind::Sleep` every `bedtime_interval_secs` (always enforceable, dedicated hint pool). An occurrence entered before the app launched, or in which the machine slept for an hour or more, stays quiet until the window is exited (`BreakTimers::bedtime_entered_away`, #61): waking at 07:00 inside a 22:00–09:00 window is the start of a session, not working late.
 3. **Active hours** — if `work_window_enabled` and current local time is outside, skip.
 4. **Do Not Disturb** — `dnd::is_active()` (macOS + Windows).
 5. **Camera in use** — `camera_active` atomic, updated by a background monitor thread (all 3 OSes).
