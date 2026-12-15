@@ -43,6 +43,22 @@ jobs:
       - name: size-limit (bundle budget)
         run: npm run audit:size
 
+  # Every PR names its risk tier (.github/RISK_TIERS.md). The tier picks
+  # the merge gate, so a PR without one has not been classified. Dependabot
+  # cannot fill the template; its action bumps are T0 by definition.
+  risk:
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: PR body names a risk tier
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ! grep -Eq '^Tier: \*{0,2}T[012]\b' <<<"$PR_BODY"; then
+            echo "::error::PR body needs a 'Tier: T0|T1|T2' line under '## Risk' (see .github/RISK_TIERS.md)"
+            exit 1
+          fi
+
   # Lint the GitHub Actions workflows themselves (syntax, expressions,
   # and shellcheck over every `run:` script). Pinned docker image rather
   # than a curl|bash installer.
@@ -108,7 +124,7 @@ jobs:
       - run: mkdir -p audit-reports
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@v2.87.22
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: cargo-deny
 

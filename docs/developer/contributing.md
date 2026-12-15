@@ -57,6 +57,7 @@ The `cargo doc` step rejects broken intra-doc links — a renamed module that's 
 - Branch off `main` for every change. PRs land via **Squash & merge**.
 - Feature branches use prefixes: `feat/...`, `fix/...`, `refactor/...`, `docs/...`, `chore/...`.
 - Test plans in PR descriptions are not required — list verification steps in the body instead (what you ran, what you changed, what's new).
+- Every PR fills the template's **Risk** section with a `Tier: T0|T1|T2` line (see [`.github/RISK_TIERS.md`](https://github.com/drmowinckels/entracte/blob/main/.github/RISK_TIERS.md)) and a one-step revert path (see [`.github/ROLLBACK.md`](https://github.com/drmowinckels/entracte/blob/main/.github/ROLLBACK.md)). The `risk` CI job fails without the tier line. Reviewers read [`.review/REVIEW.md`](https://github.com/drmowinckels/entracte/blob/main/.review/REVIEW.md) for what counts as a failure here.
 - CI runs on PR open and on every push to a PR branch: frontend job (tsc + vitest + a11y) and a Rust matrix (macOS / Ubuntu / Windows; fmt + clippy + test + doc).
 
 ## Adding a Tauri command
