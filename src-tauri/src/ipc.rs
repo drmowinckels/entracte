@@ -319,7 +319,7 @@ fn apply_settings_key(
 }
 
 async fn status_payload(scheduler: &Scheduler) -> IpcResponse {
-    let pause = scheduler.pause_state.lock().await.clone();
+    let pause = *scheduler.pause_state.lock().await;
     let active_profile = scheduler.active_profile_name.lock().await.clone();
     let pause_json = match pause {
         PauseState::Running => serde_json::json!({"paused": false}),

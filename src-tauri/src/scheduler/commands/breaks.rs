@@ -55,7 +55,7 @@ pub async fn pause_impl(scheduler: &Scheduler, duration_secs: Option<u64>) {
     {
         let mut guard = scheduler.pause_state.lock().await;
         was_running = matches!(*guard, PauseState::Running);
-        *guard = new_state.clone();
+        *guard = new_state;
     }
     persist_pause(&scheduler.pause_path, &new_state);
     if was_running {
@@ -902,7 +902,7 @@ mod tests {
     async fn pause_some_secs_transitions_running_to_timed_pause() {
         let (_dir, sched) = test_scheduler(Settings::default());
         pause_impl(&sched, Some(900)).await;
-        let state = sched.pause_state.lock().await.clone();
+        let state = *sched.pause_state.lock().await;
         match state {
             PauseState::PausedUntil(Some(deadline)) => {
                 let remaining = deadline.saturating_duration_since(Instant::now());

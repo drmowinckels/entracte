@@ -13,7 +13,7 @@ use crate::stats::{EventPayload, GuardReason, Logger};
 use super::chores;
 use super::idle;
 use super::overlay::deliver_break;
-use super::pause::{persist_pause, PauseState};
+use super::pause::{persist_pause, restore_pause_state, resync_after_suspend, PauseState};
 use super::screen_time::{persist_screen_time, rollover_if_new_day, should_remind_screen_time};
 use super::session_lock;
 use super::settings::{delivery_for, Settings};
@@ -115,6 +115,12 @@ pub(super) async fn run_loop(app: AppHandle, sched: Scheduler) {
         let mut just_resumed = false;
         {
             let mut state = sched.pause_state.lock().await;
+            if resumed_from_suspend {
+                let (next, ended) =
+                    resync_after_suspend(*state, || restore_pause_state(&sched.pause_path));
+                *state = next;
+                just_resumed = ended;
+            }
             if let PauseState::PausedUntil(Some(t)) = *state {
                 if now >= t {
                     *state = PauseState::Running;

@@ -32,7 +32,7 @@ impl Clock for SystemClock {
 /// paused until a specific `Instant`. The `Option<Instant>` in
 /// `PausedUntil` is `None` for indefinite pauses and `Some(deadline)`
 /// for time-bounded ones.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PauseState {
     Running,
     PausedUntil(Option<Instant>),
@@ -111,6 +111,25 @@ fn restore_pause_state_with<C: Clock>(path: &Path, clock: &C) -> PauseState {
             }
         }
     }
+}
+
+/// Re-derive a timed pause after the machine was suspended. `Instant`
+/// does not advance while macOS sleeps, so an in-memory deadline ends late
+/// by the length of the sleep. The on-disk snapshot stores the deadline as
+/// epoch seconds and is the durable truth, so `restore` (normally
+/// [`restore_pause_state`]) rebuilds the state from it. Returns the state to
+/// adopt and whether the pause ended while asleep, so the caller can run
+/// its normal resume path. Indefinite pauses and `Running` are untouched.
+pub fn resync_after_suspend(
+    current: PauseState,
+    restore: impl FnOnce() -> PauseState,
+) -> (PauseState, bool) {
+    if !matches!(current, PauseState::PausedUntil(Some(_))) {
+        return (current, false);
+    }
+    let restored = restore();
+    let ended = matches!(restored, PauseState::Running);
+    (restored, ended)
 }
 
 /// Atomically write the current pause state to disk. The deadline is
@@ -277,5 +296,34 @@ mod tests {
         assert!(snap.paused);
         let expected = now_epoch_secs_with(&clock) + 120;
         assert_eq!(snap.until_epoch_secs, Some(expected));
+    }
+
+    #[test]
+    fn resync_after_suspend_ends_a_timed_pause_whose_deadline_passed() {
+        let current = PauseState::PausedUntil(Some(Instant::now() + Duration::from_secs(600)));
+        assert_eq!(
+            resync_after_suspend(current, || PauseState::Running),
+            (PauseState::Running, true)
+        );
+    }
+
+    #[test]
+    fn resync_after_suspend_adopts_the_restored_deadline_when_still_paused() {
+        let current = PauseState::PausedUntil(Some(Instant::now() + Duration::from_secs(600)));
+        let restored = PauseState::PausedUntil(Some(Instant::now() + Duration::from_secs(60)));
+        assert_eq!(
+            resync_after_suspend(current, || restored),
+            (restored, false)
+        );
+    }
+
+    #[test]
+    fn resync_after_suspend_leaves_indefinite_and_running_alone() {
+        for current in [PauseState::PausedUntil(None), PauseState::Running] {
+            assert_eq!(
+                resync_after_suspend(current, || panic!("restore must not run")),
+                (current, false)
+            );
+        }
     }
 }
