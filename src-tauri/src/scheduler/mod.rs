@@ -8,6 +8,7 @@ pub(crate) mod idle;
 mod overlay;
 pub(crate) mod overlay_watchdog;
 mod pause;
+pub mod prebreak_actions;
 mod routines;
 mod run_loop;
 mod screen_time;
