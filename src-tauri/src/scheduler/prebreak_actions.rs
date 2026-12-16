@@ -131,8 +131,6 @@ pub fn register<R: Runtime>(_app: &AppHandle<R>) {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scheduler::settings::Settings;
-    use crate::test_support::mock_app_with_scheduler;
 
     #[test]
     fn action_ids_round_trip_for_micro_and_long() {
@@ -164,29 +162,37 @@ mod tests {
         assert_eq!(action_type_for(BreakKind::Sleep), None);
     }
 
-    #[tokio::test]
-    async fn postpone_from_the_toast_counts_like_the_overlay_postpone() {
-        let (_dir, app, sched) = mock_app_with_scheduler(Settings::default());
-        execute(
-            app.handle(),
-            &sched,
-            PrebreakAction::Postpone,
-            BreakKind::Long,
-        )
-        .await;
-        assert_eq!(sched.timers.lock().await.long_postpone_count, 1);
-        assert_eq!(sched.stats.lock().await.postponed, 1);
-    }
+    // The mock-app rig is not compiled on Windows (see test_support.rs).
+    #[cfg(not(target_os = "windows"))]
+    mod rig {
+        use super::*;
+        use crate::scheduler::settings::Settings;
+        use crate::test_support::mock_app_with_scheduler;
 
-    #[tokio::test]
-    async fn skip_from_the_toast_is_refused_in_strict_mode_without_panicking() {
-        let settings = Settings {
-            strict_mode: true,
-            ..Settings::default()
-        };
-        let (_dir, app, sched) = mock_app_with_scheduler(settings);
-        execute(app.handle(), &sched, PrebreakAction::Skip, BreakKind::Micro).await;
-        assert_eq!(sched.stats.lock().await.skipped, 0);
-        execute(app.handle(), &sched, PrebreakAction::Skip, BreakKind::Micro).await;
+        #[tokio::test]
+        async fn postpone_from_the_toast_counts_like_the_overlay_postpone() {
+            let (_dir, app, sched) = mock_app_with_scheduler(Settings::default());
+            execute(
+                app.handle(),
+                &sched,
+                PrebreakAction::Postpone,
+                BreakKind::Long,
+            )
+            .await;
+            assert_eq!(sched.timers.lock().await.long_postpone_count, 1);
+            assert_eq!(sched.stats.lock().await.postponed, 1);
+        }
+
+        #[tokio::test]
+        async fn skip_from_the_toast_is_refused_in_strict_mode_without_panicking() {
+            let settings = Settings {
+                strict_mode: true,
+                ..Settings::default()
+            };
+            let (_dir, app, sched) = mock_app_with_scheduler(settings);
+            execute(app.handle(), &sched, PrebreakAction::Skip, BreakKind::Micro).await;
+            assert_eq!(sched.stats.lock().await.skipped, 0);
+            execute(app.handle(), &sched, PrebreakAction::Skip, BreakKind::Micro).await;
+        }
     }
 }
