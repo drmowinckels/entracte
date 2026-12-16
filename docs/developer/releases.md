@@ -28,7 +28,7 @@ Entracte ships from GitHub Actions, triggered by a SemVer tag on `main`. The pip
 
    The tag must start with `v` — `.github/workflows/release.yml` is gated on `tags: ["v*"]`.
 
-4. **Watch the workflow run.** When all three jobs finish, the release sits as a **draft** on the [Releases page](https://github.com/drmowinckels/entracte/releases). Edit the notes, then publish.
+4. **Watch the workflow run.** When all three jobs finish, the release sits as a **draft** on the [Releases page](https://github.com/drmowinckels/entracte/releases). Edit the notes, then publish. A failed run files (or comments on) an issue titled `release build failed for <tag>` by itself, because nothing downstream watches this workflow; fix the cause and re-run the failed jobs on the same run so `checksums` and `publish-updater-manifest` complete on the same draft.
 
    Publishing flips the GitHub Releases `latest` pointer, which is what `check_for_update` watches — every running install will start seeing the new version on its next poll.
 
@@ -86,7 +86,7 @@ The version arithmetic lives in [`scripts/next-beta-version.mjs`](https://github
 
 ### What betas do not touch
 
-The Homebrew cask tracks stable only (the tap's bump job asks GitHub for the latest *non-prerelease* release): a `brew` install cannot see the in-app channel setting, so it has no way to opt out. Offering betas over Homebrew would need a separate `entracte-beta` cask. The Scoop bucket is stable-only for exactly the same reason (`bump-scoop.yml` refuses prerelease tags, and its `checkver` reads `releases/latest`, which GitHub excludes prereleases from).
+The Homebrew cask tracks stable only (the tap's bump job asks GitHub for the latest _non-prerelease_ release): a `brew` install cannot see the in-app channel setting, so it has no way to opt out. Offering betas over Homebrew would need a separate `entracte-beta` cask. The Scoop bucket is stable-only for exactly the same reason (`bump-scoop.yml` refuses prerelease tags, and its `checkver` reads `releases/latest`, which GitHub excludes prereleases from).
 
 ## Homebrew cask
 

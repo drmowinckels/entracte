@@ -713,3 +713,58 @@ jobs:
           gh release edit "${{ github.ref_name }}" \
             --repo "${{ github.repository }}" \
             --notes-file combined.md
+
+  # Nothing downstream watches this workflow: weekly-beta.yml dispatches it
+  # and exits before it finishes, and a tag push has no listener at all.
+  # Three betas failed notarisation in a row (#416) before anyone noticed.
+  # So a red run files its own issue, mirroring bump-scoop.yml.
+  report-failure:
+    needs:
+      - verify-updater-pubkey
+      - build-unix
+      - build-windows-unsigned
+      - sign-windows
+      - publish-updater-manifest
+      - checksums
+    if: failure()
+    runs-on: ubuntu-22.04
+    permissions:
+      issues: write
+    steps:
+      - name: Report a failed release build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          tag="${TAG:-unknown}"
+          title="release build failed for ${tag}"
+
+          cat > "${RUNNER_TEMP}/release-failure.md" <<EOF
+          \`release.yml\` failed for \`${tag}\`.
+
+          **Run:** ${RUN_URL}
+
+          The draft release for this tag is incomplete: whichever build leg
+          failed is missing, and \`checksums\` / \`publish-updater-manifest\`
+          are skipped when any leg fails, so there is no \`latest.json\`.
+          Do not publish the draft as it stands. Fix the cause (an Apple 403
+          here usually means the Program License Agreement needs
+          re-accepting at developer.apple.com), then re-run the failed jobs
+          on the same run so the downstream jobs complete on the same draft.
+
+          This issue is filed automatically: weekly-beta.yml dispatches this
+          workflow and exits before it finishes, so a red run would
+          otherwise be silent (#416).
+          EOF
+
+          existing=$(gh issue list --state open --limit 100 --json number,title \
+            | jq -r --arg t "$title" '.[] | select(.title == $t) | .number' | head -1)
+
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file "${RUNNER_TEMP}/release-failure.md"
+            echo "commented on existing issue #${existing}"
+          else
+            gh issue create --title "$title" --label bug --body-file "${RUNNER_TEMP}/release-failure.md"
+          fi
