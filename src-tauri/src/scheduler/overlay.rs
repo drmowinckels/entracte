@@ -140,11 +140,36 @@ pub(super) fn notify_break_now<R: Runtime>(
 /// so no meaningful coverage is lost.
 #[cfg(not(test))]
 pub(super) fn post_notification<R: Runtime>(app: &AppHandle<R>, title: &str, body: String) {
-    let _ = app.notification().builder().title(title).body(body).show();
+    post_notification_with_actions(app, title, body, None);
+}
+
+/// Like [`post_notification`], naming a registered action type so the toast
+/// carries its buttons (see `prebreak_actions`).
+#[cfg(not(test))]
+pub(super) fn post_notification_with_actions<R: Runtime>(
+    app: &AppHandle<R>,
+    title: &str,
+    body: String,
+    action_type_id: Option<&str>,
+) {
+    let mut builder = app.notification().builder().title(title).body(body);
+    if let Some(id) = action_type_id {
+        builder = builder.action_type_id(id);
+    }
+    let _ = builder.show();
 }
 
 #[cfg(test)]
 pub(super) fn post_notification<R: Runtime>(_app: &AppHandle<R>, _title: &str, _body: String) {}
+
+#[cfg(test)]
+pub(super) fn post_notification_with_actions<R: Runtime>(
+    _app: &AppHandle<R>,
+    _title: &str,
+    _body: String,
+    _action_type_id: Option<&str>,
+) {
+}
 
 fn ensure_overlay<R: Runtime>(app: &AppHandle<R>, idx: usize) -> Option<tauri::WebviewWindow<R>> {
     let label = format!("overlay-{idx}");

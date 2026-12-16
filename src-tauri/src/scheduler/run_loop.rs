@@ -1088,7 +1088,12 @@ fn prebreak_message(kind: BreakKind, seconds: u64) -> (&'static str, String) {
 
 fn notify_break_coming<R: Runtime>(app: &AppHandle<R>, kind: BreakKind, seconds: u64) {
     let (title, body) = prebreak_message(kind, seconds);
-    super::overlay::post_notification(app, title, body);
+    super::overlay::post_notification_with_actions(
+        app,
+        title,
+        body,
+        super::prebreak_actions::action_type_for(kind),
+    );
 }
 
 fn screen_time_body(budget_minutes: u64) -> String {

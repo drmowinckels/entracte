@@ -294,6 +294,7 @@ pub fn run() {
             let initial_settings = scheduler.settings.try_lock().map(|s| s.clone()).ok();
             scheduler.spawn(app.handle().clone());
             app.manage(scheduler);
+            scheduler::prebreak_actions::register(app.handle());
 
             if let Some(settings) = initial_settings {
                 scheduler::apply_hotkeys(app.handle(), &settings);

@@ -60,7 +60,7 @@ src/
 5. **Camera in use** — `camera_active` atomic, updated by a background monitor thread (all 3 OSes).
 6. **Video playing** — `video_active` atomic, gated by `pause_during_video` (off by default). Proxies via display-sleep inhibitors: any media that asks the OS to keep the screen awake counts.
 7. **Idle reset** — if user has been idle longer than `idle_reset_secs`, skip and reset.
-8. **Micro / Long breaks** — fire when their interval elapses, if their per-type `*_enabled` flag is on. Pre-break notification fires `prebreak_notification_seconds` before each break (once per cycle, gated by `prebreak_notification_enabled`).
+8. **Micro / Long breaks** — fire when their interval elapses, if their per-type `*_enabled` flag is on. Pre-break notification fires `prebreak_notification_seconds` before each break (once per cycle, gated by `prebreak_notification_enabled`), with Postpone / Skip buttons wired through `scheduler::prebreak_actions` (action ids `postpone:micro` etc.; clicks run the same `*_impl` cores as the hotkeys).
 
 **Break kinds**: `Micro` (eye/posture, ~20s), `Long` (multi-minute, undismissable by default), `Sleep` (bedtime, persistent).
 
