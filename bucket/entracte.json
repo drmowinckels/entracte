@@ -1,13 +1,13 @@
 {
     "$schema": "https://raw.githubusercontent.com/ScoopInstaller/Scoop/master/schema.json",
-    "version": "0.0.14",
+    "version": "0.0.15",
     "description": "Cross-platform break reminder named after the theatre interval between acts",
     "homepage": "https://github.com/drmowinckels/entracte",
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/drmowinckels/entracte/releases/download/v0.0.14/Entracte_0.0.14_x64-portable.zip",
-            "hash": "5f92fb9d470c0406d1f8575dfeb60d4bd1d740274b697193b5b467fed40c6f00"
+            "url": "https://github.com/drmowinckels/entracte/releases/download/v0.0.15/Entracte_0.0.15_x64-portable.zip",
+            "hash": "bebdcffaa672534ece4c151bee5b5866a7091379792978074b70c0353ba0f6d0"
         }
     },
     "bin": [
