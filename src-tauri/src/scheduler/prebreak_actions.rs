@@ -60,6 +60,9 @@ pub fn parse_action_id(id: &str) -> Option<(PrebreakAction, BreakKind)> {
 /// configured postpone length and counts toward escalation, exactly as the
 /// overlay's Postpone does; Skip resets the interval. Both refuse under the
 /// same settings as their overlay / hotkey counterparts and log the refusal.
+// Only the mock-app rig calls this under test, and that rig is not
+// compiled on Windows (see test_support.rs).
+#[cfg_attr(all(test, target_os = "windows"), allow(dead_code))]
 pub async fn execute<R: Runtime>(
     app: &AppHandle<R>,
     scheduler: &Scheduler,
