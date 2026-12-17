@@ -66,7 +66,7 @@ src/
 
 **Pause from tray**: `Pause for…` submenu with seven options (15m/30m/1h/2h/4h/Until tomorrow 6am/Indefinitely). When paused, `Resume` enables and the submenu disables; reverse on resume. `pause:changed` event keeps preferences window in sync.
 
-**Multi-monitor overlay**: `fire_break` enumerates monitors (or just primary if `cover_all_monitors` is off) and ensures one borderless `overlay-N` window per monitor, sized to that monitor's bounds. **Never use native fullscreen** on macOS — it forces a new Space per overlay and breaks multi-display coverage. Windows are reused across breaks; first creation gets a 200ms grace before emitting `break:start` so the React listener can register.
+**Multi-monitor overlay**: routine step images show on the primary monitor's window only (`BreakEvent::image_window`, read by `showsStepImage`); the other overlays render the step text. `fire_break` enumerates monitors (or just primary if `cover_all_monitors` is off) and ensures one borderless `overlay-N` window per monitor, sized to that monitor's bounds. **Never use native fullscreen** on macOS — it forces a new Space per overlay and breaks multi-display coverage. Windows are reused across breaks; first creation gets a 200ms grace before emitting `break:start` so the React listener can register.
 
 **Activation policy**: macOS uses `ActivationPolicy::Accessory` — no Dock icon, no app menu in the menu bar. Tray is the only entry point.
 

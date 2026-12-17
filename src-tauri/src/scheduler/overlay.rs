@@ -331,10 +331,21 @@ fn read_display_geometry<R: Runtime>(
     })
 }
 
+/// Position of the primary monitor within the selected overlay indices, or
+/// the first overlay when the primary is unknown or not selected. That window
+/// is the one that shows routine step images.
+fn primary_position(selected: &[usize], primary: Option<usize>) -> usize {
+    primary
+        .and_then(|p| selected.iter().position(|&i| i == p))
+        .unwrap_or(0)
+}
+
+/// The monitors to cover, plus the position within them of the window that
+/// shows step images (see [`primary_position`]).
 fn select_overlay_monitors<R: Runtime>(
     app: &AppHandle<R>,
     placement: MonitorPlacement,
-) -> Vec<tauri::Monitor> {
+) -> (Vec<tauri::Monitor>, usize) {
     // In unit tests the mock runtime's available_monitors() is unimplemented
     // and panics; return empty so fire_break can be called in tests without
     // opening windows. NOTE: under test `all` is always empty, so the
@@ -346,7 +357,7 @@ fn select_overlay_monitors<R: Runtime>(
     #[cfg(not(test))]
     let (all, primary) = read_display_geometry(app).unwrap_or_default();
     if all.is_empty() {
-        return Vec::new();
+        return (Vec::new(), 0);
     }
     let rects: Vec<MonitorRect> = all.iter().map(monitor_rect).collect();
 
@@ -358,10 +369,13 @@ fn select_overlay_monitors<R: Runtime>(
         _ => None,
     };
 
-    resolve_overlay_indices(placement, primary, active, all.len(), is_wayland_session())
-        .into_iter()
-        .map(|i| all[i].clone())
-        .collect()
+    let selected =
+        resolve_overlay_indices(placement, primary, active, all.len(), is_wayland_session());
+    let image_at = primary_position(&selected, primary);
+    (
+        selected.into_iter().map(|i| all[i].clone()).collect(),
+        image_at,
+    )
 }
 
 /// Surface a break through whichever channel the active settings ask
@@ -406,9 +420,11 @@ pub fn fire_break<R: Runtime>(
     windowed: bool,
     windowed_fraction: f64,
 ) {
+    let (monitors, image_at) = select_overlay_monitors(app, placement);
     let mut payload = event;
     payload.postpone_available = payload.postpone_available && !payload.enforceable;
     payload.skip_available = payload.skip_available && !payload.enforceable;
+    payload.image_window = Some(format!("overlay-{image_at}"));
     *super::lock_current_break(current_break) = Some(payload.clone());
 
     // Quiet any playing media for the duration of the break (#77). No-op
@@ -416,7 +432,6 @@ pub fn fire_break<R: Runtime>(
     // path reaches here — notification-only breaks don't block the screen.
     crate::media::on_break_start();
 
-    let monitors = select_overlay_monitors(app, placement);
     let count = monitors.len().max(1);
     let mut shown = 0usize;
     let wayland = is_wayland_session();
@@ -756,6 +771,15 @@ mod tests {
             resolve_overlay_indices(MonitorPlacement::Primary, None, None, 2, true),
             vec![0]
         );
+    }
+
+    #[test]
+    fn primary_position_points_at_the_primary_window_or_the_first() {
+        assert_eq!(primary_position(&[0, 1, 2], Some(1)), 1);
+        assert_eq!(primary_position(&[1], Some(1)), 0);
+        assert_eq!(primary_position(&[0, 1], Some(5)), 0);
+        assert_eq!(primary_position(&[0, 1], None), 0);
+        assert_eq!(primary_position(&[], None), 0);
     }
 
     #[test]

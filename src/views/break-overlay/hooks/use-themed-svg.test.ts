@@ -8,7 +8,7 @@ import {
 } from "./use-themed-svg";
 
 const svg =
-  '<svg xmlns="http://www.w3.org/2000/svg"><path stroke="currentColor" fill="CURRENTCOLOR"/></svg>';
+  '<svg xmlns="http://www.w3.org/2000/svg"><path stroke="currentColor" fill="CurrentColor"/></svg>';
 
 function okFetch(text: string): typeof fetch {
   return vi.fn(async () => ({

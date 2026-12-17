@@ -20,6 +20,8 @@ import { useFocusTrap } from "./break-overlay/hooks/use-focus-trap";
 import { useMilestoneAnnouncer } from "./break-overlay/hooks/use-milestone-announcer";
 import { useMountFocus } from "./break-overlay/hooks/use-mount-focus";
 import { useThemedImageSrc } from "./break-overlay/hooks/use-themed-svg";
+import { showsStepImage } from "./break-overlay/step-image";
+import { currentWindowLabel } from "../lib/current-window";
 import { choreNudge } from "./break-overlay/chore-prompt";
 import { derivePostpone } from "./break-overlay/postpone";
 import { routineProgress } from "./break-overlay/routine";
@@ -146,7 +148,10 @@ export default function BreakOverlay() {
   // webview can load, and an SVG drawn with `currentColor` is re-inked to
   // the overlay's text colour. A broken/missing file simply hides (see
   // onError) — never blocks the break.
-  const routineAsset = routine ? routineSteps[routine.index].asset : undefined;
+  const routineAsset =
+    routine && showsStepImage(active?.image_window, currentWindowLabel())
+      ? routineSteps[routine.index].asset
+      : undefined;
   const routineImageSrc = useThemedImageSrc(
     routineAsset ? convertFileSrc(routineAsset) : undefined,
   );

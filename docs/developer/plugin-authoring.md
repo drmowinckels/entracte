@@ -174,7 +174,7 @@ Each asset has an `id` (`[a-z0-9._-]`, the value a step's `asset` references), t
 The format is sniffed from the bytes and must be **PNG, GIF, WebP, or SVG**; an image is capped at **512 KiB** decoded and, for rasters, **4,000,000 pixels** (width × height), and a pack carries at most **64** of them. An SVG is vetted structurally instead: no `DOCTYPE` or `ENTITY`, no `<script>` or `<foreignObject>`, no `on*` handlers, and no external `http(s)` references. Draw SVG line art with `currentColor` rather than a fixed ink: the overlay is always dark and swaps `currentColor` for its text colour before showing the image, so the drawing follows the theme. A hard-coded black stroke is invisible there.
 Every `asset` a step names must match a declared asset `id`, or the manifest is rejected.
 
-The overlay shows the image above the step text in a fixed box; a step with no `asset` is unaffected, and a content plugin's images are removed from disk again when you uninstall it.
+The overlay shows the image above the step text in a fixed box, on the primary monitor only when breaks cover several screens; a step with no `asset` is unaffected, and a content plugin's images are removed from disk again when you uninstall it.
 
 ### Breathing
 

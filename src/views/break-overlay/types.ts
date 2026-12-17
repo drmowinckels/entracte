@@ -69,6 +69,10 @@ export type BreakEvent = {
   // wellness-hint space in place of a random tip. Absent for micro / bedtime
   // breaks and for long breaks when the user's list is empty.
   chore_prompt?: string;
+  // Label of the overlay window that shows routine step images (the primary
+  // monitor's); other windows render the step text only. Absent in previews
+  // and tests, which show the image everywhere.
+  image_window?: string;
 };
 
 export type OverlaySettings = {

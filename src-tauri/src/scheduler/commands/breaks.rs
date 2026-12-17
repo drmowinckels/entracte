@@ -185,6 +185,7 @@ pub async fn trigger_break_from_cli<R: Runtime>(
             routine_max_step_secs: resolved.max_step_secs,
             routine_breath: resolved.breath,
             chore_prompt,
+            image_window: None,
         },
         delivery,
         s.monitor_placement,
@@ -576,6 +577,7 @@ fn resume_break_event(kind: BreakKind, s: &Settings, intensity: f32) -> BreakEve
         // chore nudge (and its rotation) was resolved on the original fire,
         // so a resume stays chore-free rather than advancing it again.
         chore_prompt: None,
+        image_window: None,
     }
 }
 
@@ -1839,6 +1841,7 @@ mod rig_smoke_tests {
             routine_max_step_secs: None,
             routine_breath: None,
             chore_prompt: None,
+            image_window: None,
         });
 
         let ended = Arc::new(AtomicUsize::new(0));
