@@ -643,6 +643,7 @@ fn sleep_break_event(s: &Settings, intensity: f32) -> BreakEvent {
         routine_max_step_secs: None,
         routine_breath: None,
         chore_prompt: None,
+        image_window: None,
     }
 }
 
@@ -686,6 +687,7 @@ fn scheduled_break_event(
         routine_max_step_secs: resolved.max_step_secs,
         routine_breath: resolved.breath,
         chore_prompt,
+        image_window: None,
     }
 }
 

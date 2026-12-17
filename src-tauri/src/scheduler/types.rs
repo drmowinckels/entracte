@@ -163,6 +163,11 @@ pub struct BreakEvent {
     pub routine_breath: Option<BreathPattern>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chore_prompt: Option<String>,
+    /// Label of the overlay window that shows routine step images; the
+    /// others render text only so one drawing is not mirrored across every
+    /// monitor. Set by `fire_break` to the primary monitor's window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_window: Option<String>,
 }
 
 /// The most recently skipped or postponed break, or `None` if none yet

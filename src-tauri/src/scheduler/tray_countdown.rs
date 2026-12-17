@@ -407,6 +407,7 @@ mod tests {
             routine_max_step_secs: None,
             routine_breath: None,
             chore_prompt: None,
+            image_window: None,
         });
         let (snap, _) = sched.tray_countdown_snapshot().await;
         assert_eq!(snap, TrayCountdownSnapshot::OnBreak);
