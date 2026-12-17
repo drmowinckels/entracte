@@ -475,6 +475,44 @@ describe("BreakOverlay guided routines", () => {
     expect(img!.style.display).toBe("none");
   });
 
+  it("renders the step image only in the window the backend named", async () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {
+      metadata: {
+        currentWindow: { label: "overlay-0" },
+        currentWebview: { label: "overlay-0" },
+      },
+      invoke: vi.fn(),
+      transformCallback: vi.fn(),
+    });
+    try {
+      const other = await startBreak(false, {
+        duration_secs: 30,
+        routine_steps: [
+          { text: "Seated twist", seconds: 10, asset: "/plugins/twist.png" },
+        ],
+        image_window: "overlay-1",
+      });
+      expect(
+        other.container.querySelector(".overlay-routine-image"),
+      ).toBeNull();
+      expect(other.getByText("Seated twist")).toBeTruthy();
+      other.unmount();
+
+      const named = await startBreak(false, {
+        duration_secs: 30,
+        routine_steps: [
+          { text: "Seated twist", seconds: 10, asset: "/plugins/twist.png" },
+        ],
+        image_window: "overlay-0",
+      });
+      expect(
+        named.container.querySelector(".overlay-routine-image"),
+      ).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("renders breath phase labels and the pulse circle for a breathing routine", async () => {
     const { container, getByText } = await startBreak(false, {
       duration_secs: 60,
