@@ -19,6 +19,7 @@ import { useOverlayCssVars } from "./break-overlay/hooks/use-overlay-css-vars";
 import { useFocusTrap } from "./break-overlay/hooks/use-focus-trap";
 import { useMilestoneAnnouncer } from "./break-overlay/hooks/use-milestone-announcer";
 import { useMountFocus } from "./break-overlay/hooks/use-mount-focus";
+import { useThemedImageSrc } from "./break-overlay/hooks/use-themed-svg";
 import { choreNudge } from "./break-overlay/chore-prompt";
 import { derivePostpone } from "./break-overlay/postpone";
 import { routineProgress } from "./break-overlay/routine";
@@ -140,6 +141,15 @@ export default function BreakOverlay() {
   // over step rendering when present.
   const breath = active?.routine_breath ?? null;
   const breathProg = breath ? breathProgress(breath, elapsed) : null;
+  // A plugin-supplied image for the current step, if any. The backend sends
+  // an absolute path; convertFileSrc turns it into an `asset:` URL the
+  // webview can load, and an SVG drawn with `currentColor` is re-inked to
+  // the overlay's text colour. A broken/missing file simply hides (see
+  // onError) — never blocks the break.
+  const routineAsset = routine ? routineSteps[routine.index].asset : undefined;
+  const routineImageSrc = useThemedImageSrc(
+    routineAsset ? convertFileSrc(routineAsset) : undefined,
+  );
 
   // Plugin sound cues at step / breath-phase boundaries, gated by the user's
   // allow-plugin-sounds switch and routed through the master volume.
@@ -165,14 +175,6 @@ export default function BreakOverlay() {
     ? choreNudge(active.chore_prompt, active.duration_secs)
     : "";
   const routineText = routine ? routineSteps[routine.index].text : "";
-  // A plugin-supplied image for the current step, if any. The backend sends an
-  // absolute path; convertFileSrc turns it into an `asset:` URL the webview can
-  // load. A broken/missing file simply hides (see onError) — never blocks the
-  // break.
-  const routineAsset = routine ? routineSteps[routine.index].asset : undefined;
-  const routineImageSrc = routineAsset
-    ? convertFileSrc(routineAsset)
-    : undefined;
   const intensity = clamp01(active.health_intensity);
   const dismissable = !active.enforceable && active.skip_available;
   const showPostpone = active.postpone_available && !finished;

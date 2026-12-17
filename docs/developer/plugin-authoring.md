@@ -171,7 +171,7 @@ Declare your images in a top-level `assets` array (a sibling of `content`, not i
 ```
 
 Each asset has an `id` (`[a-z0-9._-]`, the value a step's `asset` references), the lowercase-hex `sha256` of the decoded image, and the image itself as standard-alphabet base64 in `data_base64`.
-The format is sniffed from the bytes and must be **PNG, GIF, or WebP**; an image is capped at **512 KiB** decoded and **4,000,000 pixels** (width × height), and a pack carries at most **64** of them.
+The format is sniffed from the bytes and must be **PNG, GIF, WebP, or SVG**; an image is capped at **512 KiB** decoded and, for rasters, **4,000,000 pixels** (width × height), and a pack carries at most **64** of them. An SVG is vetted structurally instead: no `DOCTYPE` or `ENTITY`, no `<script>` or `<foreignObject>`, no `on*` handlers, and no external `http(s)` references. Draw SVG line art with `currentColor` rather than a fixed ink: the overlay is always dark and swaps `currentColor` for its text colour before showing the image, so the drawing follows the theme. A hard-coded black stroke is invisible there.
 Every `asset` a step names must match a declared asset `id`, or the manifest is rejected.
 
 The overlay shows the image above the step text in a fixed box; a step with no `asset` is unaffected, and a content plugin's images are removed from disk again when you uninstall it.
@@ -436,7 +436,7 @@ They are generous for anything hand-authored and exist so a malformed or hostile
 | Assets per pack (images + sounds) | 64                       |
 | Image asset size (decoded)        | 512 KiB                  |
 | Image asset dimensions            | 4,000,000 px (w × h)     |
-| Image asset formats               | PNG, GIF, WebP           |
+| Image asset formats               | PNG, GIF, WebP, SVG      |
 | Sound asset size (decoded)        | 256 KiB                  |
 | Sound asset formats               | OGG, WAV, MP3            |
 | Any string                        | 1000 characters          |
