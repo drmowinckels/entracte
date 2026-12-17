@@ -80,6 +80,24 @@ describe("useThemedImageSrc", () => {
     expect(result.current).toBe("asset://x/missing.svg");
   });
 
+  it("fetches once across re-renders with the default fetch", async () => {
+    const fetchMock = okFetch(svg);
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { result, rerender } = renderHook(() =>
+        useThemedImageSrc("asset://x/stable.svg"),
+      );
+      await waitFor(() =>
+        expect(result.current?.startsWith("data:")).toBe(true),
+      );
+      rerender();
+      rerender();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("serves a themed copy from cache without a second fetch", async () => {
     const fetchFn = okFetch(svg);
     const first = renderHook(() =>

@@ -8,6 +8,10 @@ export const OVERLAY_INK = "#f4f6fb";
 
 const themedCache = new Map<string, string>();
 
+// Module-level so the hook's effect dependency is stable across renders; an
+// inline default would re-arm the fetch on every render.
+const defaultFetch: typeof fetch = (...args) => fetch(...args);
+
 /** Pure: an SVG document with every `currentColor` replaced by `ink`, as a
  * `data:` URL the `<img>` sandbox loads exactly like the file it came from. */
 export function themeSvg(text: string, ink: string): string {
@@ -27,7 +31,7 @@ export function isSvgSrc(src: string): boolean {
  */
 export function useThemedImageSrc(
   src: string | undefined,
-  fetchFn: typeof fetch = (...args) => fetch(...args),
+  fetchFn: typeof fetch = defaultFetch,
 ): string | undefined {
   const [themed, setThemed] = useState<string | undefined>(() =>
     src ? themedCache.get(src) : undefined,
