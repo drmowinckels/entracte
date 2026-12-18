@@ -51,7 +51,7 @@ pub fn seconds_until_tomorrow_morning() -> u64 {
     let target = now
         .tomorrow()
         .and_then(|t| t.with().time(time(6, 0, 0, 0)).build())
-        .unwrap_or_else(|_| now.clone());
+        .expect("tomorrow 06:00 is within jiff's range");
     ((target.timestamp().as_second() - now.timestamp().as_second()).max(60)) as u64
 }
 

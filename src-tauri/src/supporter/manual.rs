@@ -161,6 +161,15 @@ mod tests {
     }
 
     #[test]
+    fn decode_rejects_an_out_of_range_issued_at() {
+        let mut bytes = vec![TOKEN_VERSION];
+        bytes.extend_from_slice(&i64::MAX.to_be_bytes());
+        bytes.extend_from_slice(&0u16.to_be_bytes());
+        let err = decode_message(&bytes).unwrap_err();
+        assert!(err.contains("out of range"), "{err}");
+    }
+
+    #[test]
     fn verify_rejects_token_signed_with_other_key() {
         let (sk_a, _) = fresh_keypair();
         let (_, vk_b) = fresh_keypair();

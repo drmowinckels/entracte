@@ -255,10 +255,10 @@ pub fn compute_digest(events: &[LoggedEvent], range: &str, now: ZonedDateTime) -
     };
     let range_start = now
         .checked_sub(days_back.days())
-        .unwrap_or_else(|_| now.clone());
+        .expect("a few weeks back is within jiff's range");
     let prev_range_start = now
         .checked_sub((days_back * 2).days())
-        .unwrap_or_else(|_| now.clone());
+        .expect("a few weeks back is within jiff's range");
 
     let mut micro_taken = 0u32;
     let mut micro_dismissed = 0u32;
@@ -383,12 +383,14 @@ pub fn compute_digest(events: &[LoggedEvent], range: &str, now: ZonedDateTime) -
     let heatmap_days = 84i64;
     let heatmap_start = now
         .checked_sub((heatmap_days - 1).days())
-        .unwrap_or_else(|_| now.clone())
+        .expect("84 days back is within jiff's range")
         .date();
     let today = now.date();
     let mut buckets: HashMap<Date, (u32, u32)> = HashMap::new();
     for i in 0..heatmap_days {
-        let d = heatmap_start.checked_add(i.days()).unwrap_or(heatmap_start);
+        let d = heatmap_start
+            .checked_add(i.days())
+            .expect("84 days forward is within jiff's range");
         buckets.insert(d, (0, 0));
     }
     for e in events {
