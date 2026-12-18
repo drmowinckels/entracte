@@ -349,13 +349,13 @@ fn spawn_supporter_revalidation(path: std::path::PathBuf) {
                 tokio::time::sleep(std::time::Duration::from_secs(60 * 60 * 24)).await;
                 continue;
             };
-            if supporter::needs_remote_revalidation(&record, chrono::Utc::now()) {
+            if supporter::needs_remote_revalidation(&record, jiff::Timestamp::now()) {
                 match supporter::validate_remote(&client, &record.license_key, &record.instance_id)
                     .await
                 {
                     Ok(true) => {
                         let mut updated = record.clone();
-                        updated.last_validated_at = chrono::Utc::now();
+                        updated.last_validated_at = jiff::Timestamp::now();
                         if let Err(e) = supporter::save(&path, &updated) {
                             log::warn!("supporter: failed to persist validation timestamp: {e}");
                         }
@@ -381,7 +381,7 @@ async fn get_supporter_status(
     let record = supporter::load(&state.path);
     Ok(supporter::SupporterStatus::from_record(
         record.as_ref(),
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     ))
 }
 
@@ -392,7 +392,7 @@ async fn verify_supporter_key(
 ) -> Result<supporter::SupporterStatus, String> {
     let host = sysinfo::System::host_name().unwrap_or_else(|| "entracte-machine".to_string());
     let instance_name = format!("entracte-{host}");
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let record = supporter::activate_with(
         &state.path,
         &state.client,
@@ -411,7 +411,7 @@ async fn remove_supporter(
     supporter::delete(&state.path).map_err(|e| e.to_string())?;
     Ok(supporter::SupporterStatus::from_record(
         None,
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     ))
 }
 

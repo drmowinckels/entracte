@@ -17,9 +17,9 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use chrono::Utc;
 use ed25519_dalek::SigningKey;
 use entracte_lib::supporter::manual::{sign, ManualLicense};
+use jiff::Timestamp;
 use zeroize::{Zeroize, Zeroizing};
 
 fn main() -> ExitCode {
@@ -150,7 +150,7 @@ fn sign_cmd(args: &[String]) -> ExitCode {
 
     let license = ManualLicense {
         name: name.trim().to_string(),
-        issued_at: Utc::now(),
+        issued_at: Timestamp::now(),
     };
     match sign(&signing, &license) {
         Ok(token) => {

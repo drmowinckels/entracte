@@ -6,7 +6,7 @@ Cross-platform break reminder app named after the theatre interval between acts.
 
 - **Frontend**: React 19 + TypeScript + Vite, lives in [src](../src/).
 - **Backend**: Rust + Tauri 2 + Tokio, lives in [src-tauri](../src-tauri/).
-- **Notable deps**: `chrono` (local time), `user-idle` (cross-platform idle), `tauri-plugin-notification`, `tauri-plugin-opener`. Windows-only: `winreg`, `windows-sys`.
+- **Notable deps**: `jiff` (timestamps and local time; replaced the unmaintained `chrono`, RUSTSEC-2026-0543), `user-idle` (cross-platform idle), `tauri-plugin-notification`, `tauri-plugin-opener`. Windows-only: `winreg`, `windows-sys`.
 - **License**: Apache-2.0.
 - **Bundle id**: `io.drmowinckels.entracte`. Lib crate: `entracte_lib`. (History: `dev.mowinckel.entracte` → `app.entracte` → `io.drmowinckels.entracte`, the last rename happened pre-v0.0.1 in preparation for Homebrew submission. Pre-rename dev installs keep their data dir under the old id until the user migrates it manually.)
 

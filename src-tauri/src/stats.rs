@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Timelike, Utc, Weekday};
+use jiff::civil::{Date, Weekday};
+use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use log::error;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -83,7 +84,7 @@ pub enum EventPayload {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LoggedEvent {
-    pub t: DateTime<Utc>,
+    pub t: Timestamp,
     #[serde(flatten)]
     pub event: EventPayload,
 }
@@ -91,7 +92,7 @@ pub struct LoggedEvent {
 impl LoggedEvent {
     pub fn now(event: EventPayload) -> Self {
         Self {
-            t: Utc::now(),
+            t: Timestamp::now(),
             event,
         }
     }
@@ -239,17 +240,25 @@ pub struct Digest {
     pub postpone_follow_through: PostponeFollowThrough,
 }
 
+// RFC 3339 with a numeric offset and fractional seconds only when present,
+// the form chrono's `to_rfc3339` produced for the CSV export and digest.
+const RFC3339_OFFSET: &str = "%Y-%m-%dT%H:%M:%S%.f%:z";
+
 fn weekday_index(d: Weekday) -> u8 {
-    d.num_days_from_monday() as u8
+    d.to_monday_zero_offset() as u8
 }
 
-pub fn compute_digest(events: &[LoggedEvent], range: &str, now: DateTime<Local>) -> Digest {
+pub fn compute_digest(events: &[LoggedEvent], range: &str, now: ZonedDateTime) -> Digest {
     let days_back: i64 = match range {
         "month" => 30,
         _ => 7,
     };
-    let range_start = now - Duration::days(days_back);
-    let prev_range_start = now - Duration::days(days_back * 2);
+    let range_start = now
+        .checked_sub(days_back.days())
+        .unwrap_or_else(|_| now.clone());
+    let prev_range_start = now
+        .checked_sub((days_back * 2).days())
+        .unwrap_or_else(|_| now.clone());
 
     let mut micro_taken = 0u32;
     let mut micro_dismissed = 0u32;
@@ -266,10 +275,10 @@ pub fn compute_digest(events: &[LoggedEvent], range: &str, now: DateTime<Local>)
     let mut sup_map: HashMap<GuardReason, u32> = HashMap::new();
     let mut sup_kind_map: HashMap<(BreakKind, GuardReason), u32> = HashMap::new();
     let mut previous = PreviousPeriod::default();
-    let mut open_pause: Option<DateTime<Utc>> = None;
+    let mut open_pause: Option<Timestamp> = None;
 
     for e in events {
-        let local = e.t.with_timezone(&Local);
+        let local = e.t.to_zoned_datetime(now.time_zone().clone());
         let in_range = local >= range_start && local <= now;
         let in_prev = local >= prev_range_start && local < range_start;
         if !in_range && !in_prev {
@@ -326,7 +335,7 @@ pub fn compute_digest(events: &[LoggedEvent], range: &str, now: DateTime<Local>)
             }
             EventPayload::PauseEnd => {
                 if let Some(ps) = open_pause.take() {
-                    let dur = (e.t - ps).num_seconds().max(0) as u64;
+                    let dur = e.t.duration_since(ps).as_secs().max(0) as u64;
                     pause_total_secs += dur;
                     pause_count += 1;
                 }
@@ -369,19 +378,22 @@ pub fn compute_digest(events: &[LoggedEvent], range: &str, now: DateTime<Local>)
         })
         .collect();
 
-    let postpone_follow_through = compute_postpone_follow_through(events, range_start, now);
+    let postpone_follow_through = compute_postpone_follow_through(events, &range_start, &now);
 
     let heatmap_days = 84i64;
-    let heatmap_start = (now - Duration::days(heatmap_days - 1)).date_naive();
-    let today = now.date_naive();
-    let mut buckets: HashMap<NaiveDate, (u32, u32)> = HashMap::new();
+    let heatmap_start = now
+        .checked_sub((heatmap_days - 1).days())
+        .unwrap_or_else(|_| now.clone())
+        .date();
+    let today = now.date();
+    let mut buckets: HashMap<Date, (u32, u32)> = HashMap::new();
     for i in 0..heatmap_days {
-        let d = heatmap_start + Duration::days(i);
+        let d = heatmap_start.checked_add(i.days()).unwrap_or(heatmap_start);
         buckets.insert(d, (0, 0));
     }
     for e in events {
-        let local = e.t.with_timezone(&Local);
-        let date = local.date_naive();
+        let local = e.t.to_zoned_datetime(now.time_zone().clone());
+        let date = local.date();
         if date < heatmap_start || date > today {
             continue;
         }
@@ -394,12 +406,12 @@ pub fn compute_digest(events: &[LoggedEvent], range: &str, now: DateTime<Local>)
             }
         }
     }
-    let mut by_day: Vec<(NaiveDate, (u32, u32))> = buckets.into_iter().collect();
+    let mut by_day: Vec<(Date, (u32, u32))> = buckets.into_iter().collect();
     by_day.sort_by_key(|a| a.0);
     let by_day = by_day
         .into_iter()
         .map(|(d, (taken, dismissed))| DayBucket {
-            date: d.format("%Y-%m-%d").to_string(),
+            date: d.to_string(),
             taken,
             dismissed,
         })
@@ -407,8 +419,8 @@ pub fn compute_digest(events: &[LoggedEvent], range: &str, now: DateTime<Local>)
 
     Digest {
         range: range.to_string(),
-        range_start: range_start.to_rfc3339(),
-        range_end: now.to_rfc3339(),
+        range_start: range_start.strftime(RFC3339_OFFSET).to_string(),
+        range_end: now.strftime(RFC3339_OFFSET).to_string(),
         micro_taken,
         micro_dismissed,
         long_taken,
@@ -436,16 +448,16 @@ pub fn compute_digest(events: &[LoggedEvent], range: &str, now: DateTime<Local>)
 /// `unresolved`.
 fn compute_postpone_follow_through(
     events: &[LoggedEvent],
-    range_start: DateTime<Local>,
-    now: DateTime<Local>,
+    range_start: &ZonedDateTime,
+    now: &ZonedDateTime,
 ) -> PostponeFollowThrough {
     let mut out = PostponeFollowThrough::default();
     for (i, e) in events.iter().enumerate() {
         let EventPayload::BreakPostponed { kind, .. } = &e.event else {
             continue;
         };
-        let local = e.t.with_timezone(&Local);
-        if local < range_start || local > now {
+        let local = e.t.to_zoned_datetime(now.time_zone().clone());
+        if local < *range_start || local > *now {
             continue;
         }
         out.total += 1;
@@ -487,7 +499,7 @@ type CsvFields<'a> = (
 pub fn export_csv(events: &[LoggedEvent]) -> String {
     let mut out = String::from("timestamp,type,kind,outcome,reason,duration_secs,minutes\n");
     for e in events {
-        let t = e.t.to_rfc3339();
+        let t = e.t.strftime(RFC3339_OFFSET).to_string();
         let (typ, kind, outcome, reason, dur, min): CsvFields = match &e.event {
             EventPayload::BreakStart {
                 kind,
@@ -608,17 +620,23 @@ pub fn clear_log(path: &Path, write_lock: &std::sync::Mutex<()>) -> std::io::Res
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
-    fn ev(at: DateTime<Local>, payload: EventPayload) -> LoggedEvent {
+    fn ev(at: ZonedDateTime, payload: EventPayload) -> LoggedEvent {
         LoggedEvent {
-            t: at.with_timezone(&Utc),
+            t: at.timestamp(),
             event: payload,
         }
     }
 
-    fn now() -> DateTime<Local> {
-        Local.with_ymd_and_hms(2026, 5, 14, 14, 0, 0).unwrap()
+    fn at(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> ZonedDateTime {
+        jiff::civil::date(year, month, day)
+            .at(hour, minute, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
+    }
+
+    fn now() -> ZonedDateTime {
+        at(2026, 5, 14, 14, 0)
     }
 
     #[test]
@@ -636,35 +654,35 @@ mod tests {
         let n = now();
         let events = vec![
             ev(
-                n - Duration::hours(2),
+                n.checked_sub((2).hours()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Completed,
                 },
             ),
             ev(
-                n - Duration::hours(1),
+                n.checked_sub((1).hours()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Dismissed,
                 },
             ),
             ev(
-                n - Duration::days(3),
+                n.checked_sub((3).days()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Long,
                     outcome: Outcome::Completed,
                 },
             ),
             ev(
-                n - Duration::days(2),
+                n.checked_sub((2).days()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Sleep,
                     outcome: Outcome::Completed,
                 },
             ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert_eq!(d.micro_taken, 1);
         assert_eq!(d.micro_dismissed, 1);
         assert_eq!(d.long_taken, 1);
@@ -676,23 +694,23 @@ mod tests {
         let n = now();
         let events = vec![
             ev(
-                n - Duration::days(2),
+                n.checked_sub((2).days()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Completed,
                 },
             ),
             ev(
-                n - Duration::days(20),
+                n.checked_sub((20).days()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Completed,
                 },
             ),
         ];
-        let d_week = compute_digest(&events, "week", n);
+        let d_week = compute_digest(&events, "week", n.clone());
         assert_eq!(d_week.micro_taken, 1);
-        let d_month = compute_digest(&events, "month", n);
+        let d_month = compute_digest(&events, "month", n.clone());
         assert_eq!(d_month.micro_taken, 2);
     }
 
@@ -701,28 +719,28 @@ mod tests {
         let n = now();
         let events = vec![
             ev(
-                n - Duration::hours(1),
+                n.checked_sub((1).hours()).unwrap(),
                 EventPayload::GuardSuppress {
                     kind: BreakKind::Micro,
                     reason: GuardReason::Camera,
                 },
             ),
             ev(
-                n - Duration::hours(2),
+                n.checked_sub((2).hours()).unwrap(),
                 EventPayload::GuardSuppress {
                     kind: BreakKind::Micro,
                     reason: GuardReason::Camera,
                 },
             ),
             ev(
-                n - Duration::hours(3),
+                n.checked_sub((3).hours()).unwrap(),
                 EventPayload::GuardSuppress {
                     kind: BreakKind::Long,
                     reason: GuardReason::Dnd,
                 },
             ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert_eq!(d.suppressions.len(), 2);
         assert_eq!(d.suppressions[0].reason, "camera");
         assert_eq!(d.suppressions[0].count, 2);
@@ -735,21 +753,24 @@ mod tests {
         let n = now();
         let events = vec![
             ev(
-                n - Duration::hours(2),
+                n.checked_sub((2).hours()).unwrap(),
                 EventPayload::PauseStart {
                     duration_secs: Some(3600),
                 },
             ),
-            ev(n - Duration::hours(1), EventPayload::PauseEnd),
+            ev(n.checked_sub((1).hours()).unwrap(), EventPayload::PauseEnd),
             ev(
-                n - Duration::minutes(30),
+                n.checked_sub((30).minutes()).unwrap(),
                 EventPayload::PauseStart {
                     duration_secs: None,
                 },
             ),
-            ev(n - Duration::minutes(15), EventPayload::PauseEnd),
+            ev(
+                n.checked_sub((15).minutes()).unwrap(),
+                EventPayload::PauseEnd,
+            ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert_eq!(d.pause_count, 2);
         assert_eq!(d.pause_total_secs, 3600 + 15 * 60);
     }
@@ -757,31 +778,31 @@ mod tests {
     #[test]
     fn by_hour_buckets_completed_breaks() {
         let n = now();
-        let nine_am = Local.with_ymd_and_hms(2026, 5, 14, 9, 30, 0).unwrap();
+        let nine_am = at(2026, 5, 14, 9, 30);
         let events = vec![
             ev(
-                nine_am,
+                nine_am.clone(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Completed,
                 },
             ),
             ev(
-                nine_am + Duration::minutes(5),
+                nine_am.checked_add((5).minutes()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Completed,
                 },
             ),
             ev(
-                nine_am,
+                nine_am.clone(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Dismissed,
                 },
             ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert_eq!(d.by_hour[9], 2);
         assert_eq!(d.by_hour[8], 0);
     }
@@ -789,15 +810,12 @@ mod tests {
     #[test]
     fn heatmap_always_has_84_days_in_order() {
         let n = now();
-        let d = compute_digest(&[], "week", n);
+        let d = compute_digest(&[], "week", n.clone());
         assert_eq!(d.by_day.len(), 84);
         for window in d.by_day.windows(2) {
             assert!(window[0].date < window[1].date);
         }
-        assert_eq!(
-            d.by_day.last().unwrap().date,
-            n.format("%Y-%m-%d").to_string()
-        );
+        assert_eq!(d.by_day.last().unwrap().date, n.date().to_string());
     }
 
     #[test]
@@ -805,14 +823,14 @@ mod tests {
         let n = now();
         let events = vec![
             ev(
-                n,
+                n.clone(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Completed,
                 },
             ),
             ev(
-                n,
+                n.clone(),
                 EventPayload::GuardSuppress {
                     kind: BreakKind::Long,
                     reason: GuardReason::Dnd,
@@ -833,7 +851,7 @@ mod tests {
     fn round_trip_event_through_json() {
         let n = now();
         let original = ev(
-            n,
+            n.clone(),
             EventPayload::BreakStart {
                 kind: BreakKind::Long,
                 duration_secs: 600,
@@ -886,7 +904,7 @@ mod tests {
     fn typing_guard_reason_round_trips() {
         let n = now();
         let original = ev(
-            n,
+            n.clone(),
             EventPayload::GuardSuppress {
                 kind: BreakKind::Micro,
                 reason: GuardReason::Typing,
@@ -908,21 +926,21 @@ mod tests {
         let n = now();
         let events = vec![
             ev(
-                n - Duration::hours(1),
+                n.checked_sub((1).hours()).unwrap(),
                 EventPayload::GuardSuppress {
                     kind: BreakKind::Long,
                     reason: GuardReason::Typing,
                 },
             ),
             ev(
-                n - Duration::hours(2),
+                n.checked_sub((2).hours()).unwrap(),
                 EventPayload::GuardSuppress {
                     kind: BreakKind::Micro,
                     reason: GuardReason::Typing,
                 },
             ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         let typing = d.suppressions.iter().find(|s| s.reason == "typing");
         let typing = typing.expect("typing suppression present");
         assert_eq!(typing.count, 2);
@@ -933,7 +951,7 @@ mod tests {
     fn typing_guard_reason_csv_uses_snake_case() {
         let n = now();
         let events = vec![ev(
-            n,
+            n.clone(),
             EventPayload::GuardSuppress {
                 kind: BreakKind::Long,
                 reason: GuardReason::Typing,
@@ -946,8 +964,8 @@ mod tests {
     #[test]
     fn by_weekday_indexes_monday_zero_to_sunday_six() {
         let n = now();
-        let thursday = Local.with_ymd_and_hms(2026, 5, 14, 10, 0, 0).unwrap();
-        let sunday = Local.with_ymd_and_hms(2026, 5, 10, 10, 0, 0).unwrap();
+        let thursday = at(2026, 5, 14, 10, 0);
+        let sunday = at(2026, 5, 10, 10, 0);
         let events = vec![
             ev(
                 thursday,
@@ -964,7 +982,7 @@ mod tests {
                 },
             ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert_eq!(d.by_weekday.len(), 7);
         assert_eq!(d.by_weekday[3].weekday, 3);
         assert_eq!(d.by_weekday[3].taken, 1);
@@ -976,13 +994,13 @@ mod tests {
     fn by_weekday_ignores_sleep_prompts() {
         let n = now();
         let events = vec![ev(
-            n,
+            n.clone(),
             EventPayload::BreakEnd {
                 kind: BreakKind::Sleep,
                 outcome: Outcome::Completed,
             },
         )];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert!(d.by_weekday.iter().all(|w| w.taken == 0));
     }
 
@@ -991,42 +1009,42 @@ mod tests {
         let n = now();
         let events = vec![
             ev(
-                n - Duration::days(2),
+                n.checked_sub((2).days()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Completed,
                 },
             ),
             ev(
-                n - Duration::days(9),
+                n.checked_sub((9).days()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Long,
                     outcome: Outcome::Completed,
                 },
             ),
             ev(
-                n - Duration::days(10),
+                n.checked_sub((10).days()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Long,
                     outcome: Outcome::Dismissed,
                 },
             ),
             ev(
-                n - Duration::days(8),
+                n.checked_sub((8).days()).unwrap(),
                 EventPayload::BreakPostponed {
                     kind: BreakKind::Micro,
                     minutes: 5,
                 },
             ),
             ev(
-                n - Duration::days(20),
+                n.checked_sub((20).days()).unwrap(),
                 EventPayload::BreakSkipped {
                     kind: BreakKind::Micro,
                     source: SkipSource::User,
                 },
             ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert_eq!(d.micro_taken + d.long_taken, 1);
         assert_eq!(d.previous.breaks_taken, 1);
         assert_eq!(d.previous.breaks_dismissed, 1);
@@ -1042,35 +1060,35 @@ mod tests {
         let n = now();
         let events = vec![
             ev(
-                n - Duration::hours(1),
+                n.checked_sub((1).hours()).unwrap(),
                 EventPayload::GuardSuppress {
                     kind: BreakKind::Long,
                     reason: GuardReason::Dnd,
                 },
             ),
             ev(
-                n - Duration::hours(2),
+                n.checked_sub((2).hours()).unwrap(),
                 EventPayload::GuardSuppress {
                     kind: BreakKind::Long,
                     reason: GuardReason::Dnd,
                 },
             ),
             ev(
-                n - Duration::hours(3),
+                n.checked_sub((3).hours()).unwrap(),
                 EventPayload::GuardSuppress {
                     kind: BreakKind::Micro,
                     reason: GuardReason::Dnd,
                 },
             ),
             ev(
-                n - Duration::hours(4),
+                n.checked_sub((4).hours()).unwrap(),
                 EventPayload::GuardSuppress {
                     kind: BreakKind::Micro,
                     reason: GuardReason::Camera,
                 },
             ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert_eq!(d.suppressions_by_kind.len(), 3);
         assert_eq!(d.suppressions_by_kind[0].kind, "long");
         assert_eq!(d.suppressions_by_kind[0].reason, "dnd");
@@ -1105,14 +1123,14 @@ mod tests {
         let events = vec![
             // Postponed and later taken
             ev(
-                n - Duration::hours(5),
+                n.checked_sub((5).hours()).unwrap(),
                 EventPayload::BreakPostponed {
                     kind: BreakKind::Micro,
                     minutes: 5,
                 },
             ),
             ev(
-                n - Duration::hours(4),
+                n.checked_sub((4).hours()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Completed,
@@ -1120,14 +1138,14 @@ mod tests {
             ),
             // Postponed and later dismissed
             ev(
-                n - Duration::hours(3),
+                n.checked_sub((3).hours()).unwrap(),
                 EventPayload::BreakPostponed {
                     kind: BreakKind::Long,
                     minutes: 10,
                 },
             ),
             ev(
-                n - Duration::hours(2),
+                n.checked_sub((2).hours()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Long,
                     outcome: Outcome::Dismissed,
@@ -1135,14 +1153,17 @@ mod tests {
             ),
             // Postponed and later skipped
             ev(
-                n - Duration::hours(1) - Duration::minutes(30),
+                n.checked_sub((1).hours())
+                    .unwrap()
+                    .checked_sub((30).minutes())
+                    .unwrap(),
                 EventPayload::BreakPostponed {
                     kind: BreakKind::Micro,
                     minutes: 5,
                 },
             ),
             ev(
-                n - Duration::hours(1),
+                n.checked_sub((1).hours()).unwrap(),
                 EventPayload::BreakSkipped {
                     kind: BreakKind::Micro,
                     source: SkipSource::User,
@@ -1150,14 +1171,14 @@ mod tests {
             ),
             // Postponed with no resolution after it
             ev(
-                n - Duration::minutes(10),
+                n.checked_sub((10).minutes()).unwrap(),
                 EventPayload::BreakPostponed {
                     kind: BreakKind::Long,
                     minutes: 10,
                 },
             ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert_eq!(d.postpone_follow_through.total, 4);
         assert_eq!(d.postpone_follow_through.taken, 1);
         assert_eq!(d.postpone_follow_through.dismissed, 1);
@@ -1170,7 +1191,7 @@ mod tests {
         let n = now();
         let events = vec![
             ev(
-                n - Duration::hours(3),
+                n.checked_sub((3).hours()).unwrap(),
                 EventPayload::BreakPostponed {
                     kind: BreakKind::Long,
                     minutes: 5,
@@ -1178,21 +1199,21 @@ mod tests {
             ),
             // BreakEnd of a different kind — must not resolve the long postpone
             ev(
-                n - Duration::hours(2),
+                n.checked_sub((2).hours()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Completed,
                 },
             ),
             ev(
-                n - Duration::hours(1),
+                n.checked_sub((1).hours()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Long,
                     outcome: Outcome::Completed,
                 },
             ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert_eq!(d.postpone_follow_through.total, 1);
         assert_eq!(d.postpone_follow_through.taken, 1);
         assert_eq!(d.postpone_follow_through.unresolved, 0);
@@ -1203,21 +1224,21 @@ mod tests {
         let n = now();
         let events = vec![
             ev(
-                n - Duration::days(20),
+                n.checked_sub((20).days()).unwrap(),
                 EventPayload::BreakPostponed {
                     kind: BreakKind::Micro,
                     minutes: 5,
                 },
             ),
             ev(
-                n - Duration::days(19),
+                n.checked_sub((19).days()).unwrap(),
                 EventPayload::BreakEnd {
                     kind: BreakKind::Micro,
                     outcome: Outcome::Completed,
                 },
             ),
         ];
-        let d = compute_digest(&events, "week", n);
+        let d = compute_digest(&events, "week", n.clone());
         assert_eq!(
             d.postpone_follow_through.total, 0,
             "postpone outside the week range should not contribute"

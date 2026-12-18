@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use chrono::{Datelike, Local, Timelike};
+use jiff::ZonedDateTime;
 
 use super::types::{BreakDelivery, BreakKind};
 
@@ -175,21 +175,21 @@ pub fn clear_last_break(t: &mut BreakTimers) -> bool {
 /// the scheduler reasons about time-of-day windows (work hours,
 /// bedtime window, fixed-time break list).
 pub fn current_minutes() -> u32 {
-    let now = Local::now();
-    now.hour() * 60 + now.minute()
+    let now = ZonedDateTime::now();
+    u32::from(now.hour() as u8) * 60 + u32::from(now.minute() as u8)
 }
 
 /// ISO-8601 date in local time (`"YYYY-MM-DD"`). Used to detect
 /// midnight rollovers for screen-time / fixed-time dedupe state.
 pub fn local_today_string() -> String {
-    Local::now().date_naive().format("%Y-%m-%d").to_string()
+    ZonedDateTime::now().date().to_string()
 }
 
 /// The current local weekday as days-since-Monday (`0` = Monday … `6` =
 /// Sunday). Matches the bit layout of `Settings::work_days_mask` so the
 /// work-window day check can index it directly.
 pub fn current_weekday() -> u32 {
-    Local::now().weekday().num_days_from_monday()
+    u32::from(ZonedDateTime::now().weekday().to_monday_zero_offset() as u8)
 }
 
 /// Parse `"HH:MM"` (or `"H:MM"`) into minutes since midnight.

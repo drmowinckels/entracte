@@ -2,7 +2,7 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 use sysinfo::System;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -466,7 +466,7 @@ fn environment_section<R: Runtime>(app: &AppHandle<R>) -> String {
     let env = EnvFacts::from_env();
     let webview = tauri::webview_version().unwrap_or_else(|_| "unknown".to_string());
     let monitors = gather_monitors(app);
-    let now = Local::now();
+    let now = ZonedDateTime::now();
     let build_profile = if cfg!(debug_assertions) {
         "debug"
     } else {
@@ -477,8 +477,8 @@ fn environment_section<R: Runtime>(app: &AppHandle<R>) -> String {
         &env,
         &webview,
         monitors.as_deref(),
-        &now.format("%Y-%m-%d %H:%M:%S").to_string(),
-        &now.format("%:z").to_string(),
+        &now.strftime("%Y-%m-%d %H:%M:%S").to_string(),
+        &now.strftime("%:z").to_string(),
         build_profile,
     )
 }

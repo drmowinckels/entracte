@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::{Local, Timelike};
+use jiff::{civil::time, ZonedDateTime};
 use tauri::{
     image::Image,
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
@@ -47,14 +47,12 @@ impl TrayIconKind {
 }
 
 pub fn seconds_until_tomorrow_morning() -> u64 {
-    let now = Local::now();
-    let target = (now + chrono::Duration::days(1))
-        .with_hour(6)
-        .and_then(|t| t.with_minute(0))
-        .and_then(|t| t.with_second(0))
-        .and_then(|t| t.with_nanosecond(0))
-        .unwrap_or(now);
-    ((target.timestamp() - now.timestamp()).max(60)) as u64
+    let now = ZonedDateTime::now();
+    let target = now
+        .tomorrow()
+        .and_then(|t| t.with().time(time(6, 0, 0, 0)).build())
+        .unwrap_or_else(|_| now.clone());
+    ((target.timestamp().as_second() - now.timestamp().as_second()).max(60)) as u64
 }
 
 fn resume_break_label(kind: Option<BreakKind>) -> String {
