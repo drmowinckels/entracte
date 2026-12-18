@@ -124,7 +124,7 @@ jobs:
       - run: mkdir -p audit-reports
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.91.2
         with:
           tool: cargo-deny
 
