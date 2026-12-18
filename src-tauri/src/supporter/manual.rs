@@ -1,6 +1,6 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use chrono::{DateTime, TimeZone, Utc};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey, SIGNATURE_LENGTH};
+use jiff::Timestamp;
 
 pub const TOKEN_PREFIX: &str = "ENT1-";
 const TOKEN_VERSION: u8 = 1;
@@ -19,7 +19,7 @@ const EMBEDDED_PUBLIC_KEY_HEX: &str =
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManualLicense {
     pub name: String,
-    pub issued_at: DateTime<Utc>,
+    pub issued_at: Timestamp,
 }
 
 pub fn looks_like_manual_token(s: &str) -> bool {
@@ -70,7 +70,7 @@ pub(crate) fn encode_message(license: &ManualLicense) -> Result<Vec<u8>, String>
             name_bytes.len()
         ));
     }
-    let issued = license.issued_at.timestamp();
+    let issued = license.issued_at.as_second();
     let mut out = Vec::with_capacity(11 + name_bytes.len());
     out.push(TOKEN_VERSION);
     out.extend_from_slice(&issued.to_be_bytes());
@@ -102,10 +102,8 @@ fn decode_message(bytes: &[u8]) -> Result<ManualLicense, String> {
     let name = std::str::from_utf8(&bytes[11..])
         .map_err(|_| "manual token name is not valid UTF-8".to_string())?
         .to_string();
-    let issued_at = Utc
-        .timestamp_opt(issued, 0)
-        .single()
-        .ok_or_else(|| "manual token issued_at is out of range".to_string())?;
+    let issued_at = Timestamp::from_second(issued)
+        .map_err(|_| "manual token issued_at is out of range".to_string())?;
     Ok(ManualLicense { name, issued_at })
 }
 
@@ -154,7 +152,7 @@ mod tests {
         let (sk, vk) = fresh_keypair();
         let license = ManualLicense {
             name: "Jane Doe".to_string(),
-            issued_at: Utc.timestamp_opt(1_700_000_000, 0).single().unwrap(),
+            issued_at: Timestamp::from_second(1_700_000_000).unwrap(),
         };
         let token = sign(&sk, &license).unwrap();
         assert!(token.starts_with(TOKEN_PREFIX));
@@ -163,12 +161,21 @@ mod tests {
     }
 
     #[test]
+    fn decode_rejects_an_out_of_range_issued_at() {
+        let mut bytes = vec![TOKEN_VERSION];
+        bytes.extend_from_slice(&i64::MAX.to_be_bytes());
+        bytes.extend_from_slice(&0u16.to_be_bytes());
+        let err = decode_message(&bytes).unwrap_err();
+        assert!(err.contains("out of range"), "{err}");
+    }
+
+    #[test]
     fn verify_rejects_token_signed_with_other_key() {
         let (sk_a, _) = fresh_keypair();
         let (_, vk_b) = fresh_keypair();
         let license = ManualLicense {
             name: "Contributor".to_string(),
-            issued_at: Utc::now(),
+            issued_at: Timestamp::now(),
         };
         let token = sign(&sk_a, &license).unwrap();
         let err = verify_with(&token, &vk_b).unwrap_err();
@@ -180,7 +187,7 @@ mod tests {
         let (sk, vk) = fresh_keypair();
         let license = ManualLicense {
             name: "Alice".to_string(),
-            issued_at: Utc.timestamp_opt(1_700_000_000, 0).single().unwrap(),
+            issued_at: Timestamp::from_second(1_700_000_000).unwrap(),
         };
         let token = sign(&sk, &license).unwrap();
         // Flip one bit inside the payload body (after the prefix).
@@ -227,7 +234,7 @@ mod tests {
         let huge = "a".repeat(MAX_NAME_BYTES + 1);
         let err = encode_message(&ManualLicense {
             name: huge,
-            issued_at: Utc::now(),
+            issued_at: Timestamp::now(),
         })
         .unwrap_err();
         assert!(err.contains("cap"), "got: {err}");

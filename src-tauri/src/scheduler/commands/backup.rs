@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
@@ -562,7 +562,7 @@ pub async fn export_backup_to_path<R: Runtime>(
     let bundle = BackupBundle {
         manifest: BackupManifest {
             schema_version: BACKUP_SCHEMA_VERSION,
-            created_at: Utc::now().to_rfc3339(),
+            created_at: Timestamp::now().to_string(),
             app: BUNDLE_APP_ID.to_string(),
         },
         files: BackupFiles {
@@ -608,7 +608,6 @@ mod tests {
     use crate::config::Profile;
     use crate::scheduler::Settings;
     use crate::test_support::temp_dir;
-    use chrono::TimeZone;
 
     fn default_profiles_json() -> String {
         serde_json::to_string(&ProfilesFile::single(
@@ -643,8 +642,8 @@ mod tests {
         SupporterRecord {
             license_key: "manual-key".to_string(),
             instance_id: "i".to_string(),
-            activated_at: chrono::Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
-            last_validated_at: chrono::Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            activated_at: "2026-01-01T00:00:00Z".parse().unwrap(),
+            last_validated_at: "2026-01-01T00:00:00Z".parse().unwrap(),
             source: SupporterSource::Manual,
             signature: String::new(),
         }
@@ -1146,7 +1145,6 @@ mod rig_tests {
     use crate::scheduler::Settings;
     use crate::supporter::SupporterRecord;
     use crate::test_support::{mock_app_with_scheduler, temp_dir};
-    use chrono::TimeZone;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
@@ -1156,8 +1154,8 @@ mod rig_tests {
         serde_json::to_string(&SupporterRecord {
             license_key: "manual-key".to_string(),
             instance_id: "i".to_string(),
-            activated_at: chrono::Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
-            last_validated_at: chrono::Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            activated_at: "2026-01-01T00:00:00Z".parse().unwrap(),
+            last_validated_at: "2026-01-01T00:00:00Z".parse().unwrap(),
             source: SupporterSource::Manual,
             signature: String::new(),
         })
@@ -1927,8 +1925,8 @@ mod rig_tests {
             &SupporterRecord {
                 license_key: "ls-key".to_string(),
                 instance_id: "i".to_string(),
-                activated_at: chrono::Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
-                last_validated_at: chrono::Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+                activated_at: "2026-01-01T00:00:00Z".parse().unwrap(),
+                last_validated_at: "2026-01-01T00:00:00Z".parse().unwrap(),
                 source: SupporterSource::LemonSqueezy,
                 signature: String::new(),
             },

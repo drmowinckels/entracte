@@ -1,4 +1,4 @@
-use chrono::Local;
+use jiff::ZonedDateTime;
 use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::stats;
@@ -65,7 +65,7 @@ pub async fn get_stats_digest(
 ) -> Result<stats::Digest, String> {
     let range = range.unwrap_or_else(|| "week".to_string());
     let events = stats::read_all(&scheduler.events_path);
-    Ok(stats::compute_digest(&events, &range, Local::now()))
+    Ok(stats::compute_digest(&events, &range, ZonedDateTime::now()))
 }
 
 /// Serialise every persisted event as a CSV string. The renderer

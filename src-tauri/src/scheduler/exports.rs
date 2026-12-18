@@ -124,9 +124,7 @@ mod tests {
 
     fn sample_events() -> Vec<LoggedEvent> {
         vec![LoggedEvent {
-            t: "2026-06-10T00:00:00Z"
-                .parse::<chrono::DateTime<chrono::Utc>>()
-                .unwrap(),
+            t: "2026-06-10T00:00:00Z".parse::<jiff::Timestamp>().unwrap(),
             event: EventPayload::BreakResumed {
                 kind: crate::scheduler::BreakKind::Micro,
             },

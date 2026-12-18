@@ -1,9 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
@@ -13,8 +12,8 @@ use crate::secure_io;
 pub mod manual;
 
 const LS_API_BASE: &str = "https://api.lemonsqueezy.com/v1";
-const VALIDATE_INTERVAL: Duration = Duration::from_secs(60 * 60 * 24);
-const OFFLINE_GRACE: Duration = Duration::from_secs(60 * 60 * 24 * 30);
+const VALIDATE_INTERVAL: SignedDuration = SignedDuration::from_hours(24);
+const OFFLINE_GRACE: SignedDuration = SignedDuration::from_hours(24 * 30);
 const FILE_NAME: &str = "supporter.json";
 /// Maximum on-disk size for `supporter.json`. The legitimate record is
 /// well under 1 KiB; capping the read at 16 KiB defends against
@@ -23,7 +22,7 @@ const FILE_NAME: &str = "supporter.json";
 const MAX_FILE_BYTES: u64 = 16 * 1024;
 /// How far into the future a timestamp may sit before we treat it as
 /// tampering rather than clock skew. 1 hour swallows reasonable NTP drift.
-const FUTURE_CLOCK_SKEW_TOLERANCE: chrono::Duration = chrono::Duration::hours(1);
+const FUTURE_CLOCK_SKEW_TOLERANCE: SignedDuration = SignedDuration::from_hours(1);
 /// Tag-binding HMAC key for `supporter.json`. The threat model here is
 /// "raise the bar above text-editor tampering" — a determined user with
 /// the binary can extract this constant, so this is **not** a security
@@ -46,8 +45,8 @@ pub enum SupporterSource {
 pub struct SupporterRecord {
     pub license_key: String,
     pub instance_id: String,
-    pub activated_at: DateTime<Utc>,
-    pub last_validated_at: DateTime<Utc>,
+    pub activated_at: Timestamp,
+    pub last_validated_at: Timestamp,
     #[serde(default)]
     pub source: SupporterSource,
     /// HMAC-SHA256 over the canonical encoding of the other fields,
@@ -62,11 +61,11 @@ pub struct SupporterRecord {
 pub struct SupporterStatus {
     pub is_supporter: bool,
     pub masked_key: Option<String>,
-    pub last_validated_at: Option<DateTime<Utc>>,
+    pub last_validated_at: Option<Timestamp>,
 }
 
 impl SupporterStatus {
-    pub fn from_record(record: Option<&SupporterRecord>, now: DateTime<Utc>) -> Self {
+    pub fn from_record(record: Option<&SupporterRecord>, now: Timestamp) -> Self {
         match record {
             Some(r) if record_is_active(r, now) => Self {
                 is_supporter: true,
@@ -87,7 +86,7 @@ impl SupporterStatus {
     }
 }
 
-fn record_is_active(record: &SupporterRecord, now: DateTime<Utc>) -> bool {
+fn record_is_active(record: &SupporterRecord, now: Timestamp) -> bool {
     if !temporal_sanity(record, now) {
         return false;
     }
@@ -102,7 +101,7 @@ fn record_is_active(record: &SupporterRecord, now: DateTime<Utc>) -> bool {
 /// the future to suggest the user wound their clock forward to extend
 /// the offline grace window. NTP drift is accommodated by
 /// `FUTURE_CLOCK_SKEW_TOLERANCE`.
-fn temporal_sanity(record: &SupporterRecord, now: DateTime<Utc>) -> bool {
+fn temporal_sanity(record: &SupporterRecord, now: Timestamp) -> bool {
     let max_future = now + FUTURE_CLOCK_SKEW_TOLERANCE;
     record.activated_at <= max_future
         && record.last_validated_at <= max_future
@@ -122,8 +121,8 @@ fn canonical_bytes(record: &SupporterRecord) -> Vec<u8> {
         1 + 8 + 8 + 1 + 4 + record.license_key.len() + 4 + record.instance_id.len(),
     );
     out.push(1u8); // version byte — bump if the encoding changes
-    out.extend_from_slice(&record.activated_at.timestamp().to_be_bytes());
-    out.extend_from_slice(&record.last_validated_at.timestamp().to_be_bytes());
+    out.extend_from_slice(&record.activated_at.as_second().to_be_bytes());
+    out.extend_from_slice(&record.last_validated_at.as_second().to_be_bytes());
     out.push(source_tag);
     let key_bytes = record.license_key.as_bytes();
     out.extend_from_slice(&(key_bytes.len() as u32).to_be_bytes());
@@ -207,26 +206,25 @@ pub fn delete(path: &Path) -> std::io::Result<()> {
 /// Used by gated IPC paths (e.g. `custom_css`) to authorise per-call.
 pub fn is_supporter_now(path: &Path) -> bool {
     match load(path) {
-        Some(r) => record_is_active(&r, Utc::now()),
+        Some(r) => record_is_active(&r, Timestamp::now()),
         None => false,
     }
 }
 
-pub fn is_within_grace(last_validated_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
-    let elapsed = now.signed_duration_since(last_validated_at);
-    elapsed >= chrono::Duration::zero()
-        && elapsed <= chrono::Duration::from_std(OFFLINE_GRACE).unwrap()
+pub fn is_within_grace(last_validated_at: Timestamp, now: Timestamp) -> bool {
+    let elapsed = now.duration_since(last_validated_at);
+    elapsed >= SignedDuration::ZERO && elapsed <= OFFLINE_GRACE
 }
 
-pub fn needs_revalidation(last_validated_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
-    let elapsed = now.signed_duration_since(last_validated_at);
-    elapsed >= chrono::Duration::from_std(VALIDATE_INTERVAL).unwrap()
+pub fn needs_revalidation(last_validated_at: Timestamp, now: Timestamp) -> bool {
+    let elapsed = now.duration_since(last_validated_at);
+    elapsed >= VALIDATE_INTERVAL
 }
 
 /// Whether the daily background loop should hit the storefront for this
 /// record. Manual (community) licences carry their proof on the token
 /// itself, so the network round-trip is skipped.
-pub fn needs_remote_revalidation(record: &SupporterRecord, now: DateTime<Utc>) -> bool {
+pub fn needs_remote_revalidation(record: &SupporterRecord, now: Timestamp) -> bool {
     !matches!(record.source, SupporterSource::Manual)
         && needs_revalidation(record.last_validated_at, now)
 }
@@ -242,7 +240,7 @@ pub async fn activate_with(
     client: &reqwest::Client,
     key: &str,
     instance_name: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<SupporterRecord, String> {
     activate_with_base(path, client, LS_API_BASE, None, key, instance_name, now).await
 }
@@ -257,7 +255,7 @@ pub(crate) async fn activate_with_base(
     manual_verifier: Option<&ed25519_dalek::VerifyingKey>,
     key: &str,
     instance_name: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<SupporterRecord, String> {
     let key = key.trim();
     if key.is_empty() {
@@ -398,15 +396,15 @@ mod tests {
     use super::*;
     use ed25519_dalek::SigningKey;
 
-    fn epoch(seconds_ago: i64) -> DateTime<Utc> {
-        Utc::now() - chrono::Duration::seconds(seconds_ago)
+    fn epoch(seconds_ago: i64) -> Timestamp {
+        Timestamp::now() - SignedDuration::from_secs(seconds_ago)
     }
 
     fn lemonsqueezy_record(
         license_key: &str,
         instance_id: &str,
-        activated_at: DateTime<Utc>,
-        last_validated_at: DateTime<Utc>,
+        activated_at: Timestamp,
+        last_validated_at: Timestamp,
     ) -> SupporterRecord {
         SupporterRecord {
             license_key: license_key.to_string(),
@@ -432,33 +430,33 @@ mod tests {
 
     #[test]
     fn within_grace_for_recent_validation() {
-        let now = Utc::now();
-        let recent = now - chrono::Duration::days(3);
+        let now = Timestamp::now();
+        let recent = now - SignedDuration::from_hours(24 * 3);
         assert!(is_within_grace(recent, now));
     }
 
     #[test]
     fn outside_grace_after_thirty_days() {
-        let now = Utc::now();
-        let old = now - chrono::Duration::days(31);
+        let now = Timestamp::now();
+        let old = now - SignedDuration::from_hours(24 * 31);
         assert!(!is_within_grace(old, now));
     }
 
     #[test]
     fn within_grace_rejects_future_timestamps() {
-        let now = Utc::now();
-        let future = now + chrono::Duration::days(1);
+        let now = Timestamp::now();
+        let future = now + SignedDuration::from_hours(24);
         assert!(!is_within_grace(future, now));
     }
 
     #[test]
     fn temporal_sanity_rejects_validated_before_activated() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = lemonsqueezy_record(
             "K",
             "i",
-            now - chrono::Duration::days(1),
-            now - chrono::Duration::days(5),
+            now - SignedDuration::from_hours(24),
+            now - SignedDuration::from_hours(24 * 5),
         );
         assert!(!temporal_sanity(&rec, now));
         assert!(!record_is_active(&rec, now));
@@ -466,12 +464,12 @@ mod tests {
 
     #[test]
     fn temporal_sanity_rejects_far_future_timestamps() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = lemonsqueezy_record(
             "K",
             "i",
-            now - chrono::Duration::days(1),
-            now + chrono::Duration::days(2),
+            now - SignedDuration::from_hours(24),
+            now + SignedDuration::from_hours(24 * 2),
         );
         assert!(!temporal_sanity(&rec, now));
         assert!(!record_is_active(&rec, now));
@@ -481,24 +479,24 @@ mod tests {
     fn temporal_sanity_tolerates_minor_clock_skew() {
         // NTP can have the validating clock a few minutes ahead of the
         // verifying clock; we must not reject within the tolerance band.
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = lemonsqueezy_record(
             "K",
             "i",
-            now - chrono::Duration::days(1),
-            now + chrono::Duration::minutes(5),
+            now - SignedDuration::from_hours(24),
+            now + SignedDuration::from_mins(5),
         );
         assert!(temporal_sanity(&rec, now));
     }
 
     #[test]
     fn signature_matches_for_freshly_signed_record() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut rec = lemonsqueezy_record(
             "K-1",
             "i-1",
-            now - chrono::Duration::hours(2),
-            now - chrono::Duration::minutes(5),
+            now - SignedDuration::from_hours(2),
+            now - SignedDuration::from_mins(5),
         );
         rec.signature = compute_signature(&rec);
         assert!(signature_matches(&rec));
@@ -506,12 +504,12 @@ mod tests {
 
     #[test]
     fn signature_mismatch_when_key_tampered() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut rec = lemonsqueezy_record(
             "K-1",
             "i-1",
-            now - chrono::Duration::hours(2),
-            now - chrono::Duration::minutes(5),
+            now - SignedDuration::from_hours(2),
+            now - SignedDuration::from_mins(5),
         );
         rec.signature = compute_signature(&rec);
         rec.license_key = "DIFFERENT".to_string();
@@ -520,16 +518,16 @@ mod tests {
 
     #[test]
     fn signature_mismatch_when_timestamps_tampered() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut rec = lemonsqueezy_record(
             "K-1",
             "i-1",
-            now - chrono::Duration::hours(2),
-            now - chrono::Duration::minutes(5),
+            now - SignedDuration::from_hours(2),
+            now - SignedDuration::from_mins(5),
         );
         rec.signature = compute_signature(&rec);
         // Attacker tries to wind last_validated_at forward to extend grace
-        rec.last_validated_at = now + chrono::Duration::days(20);
+        rec.last_validated_at = now + SignedDuration::from_hours(24 * 20);
         assert!(!signature_matches(&rec));
     }
 
@@ -539,8 +537,8 @@ mod tests {
         let rec = lemonsqueezy_record(
             "ORIG-KEY",
             "i-1",
-            Utc::now() - chrono::Duration::hours(2),
-            Utc::now() - chrono::Duration::minutes(5),
+            Timestamp::now() - SignedDuration::from_hours(2),
+            Timestamp::now() - SignedDuration::from_mins(5),
         );
         save(&p, &rec).unwrap();
         // Hand-edit the file: bump is_supporter-relevant field, keep signature.
@@ -554,12 +552,12 @@ mod tests {
 
     #[test]
     fn signature_matches_returns_false_for_empty_signature() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = lemonsqueezy_record(
             "K",
             "i",
-            now - chrono::Duration::hours(2),
-            now - chrono::Duration::minutes(5),
+            now - SignedDuration::from_hours(2),
+            now - SignedDuration::from_mins(5),
         );
         // signature is empty by construction
         assert!(!signature_matches(&rec));
@@ -582,8 +580,8 @@ mod tests {
         let body = serde_json::json!({
             "license_key": "LEGACY",
             "instance_id": "i-legacy",
-            "activated_at": Utc::now() - chrono::Duration::days(2),
-            "last_validated_at": Utc::now() - chrono::Duration::minutes(10),
+            "activated_at": Timestamp::now() - SignedDuration::from_hours(24 * 2),
+            "last_validated_at": Timestamp::now() - SignedDuration::from_mins(10),
             "source": "lemon_squeezy",
         });
         fs::write(&p, serde_json::to_string(&body).unwrap()).unwrap();
@@ -599,8 +597,8 @@ mod tests {
         let blob = format!(
             "{{\"license_key\":\"{}\",\"instance_id\":\"i\",\"activated_at\":\"{}\",\"last_validated_at\":\"{}\",\"source\":\"lemon_squeezy\"}}",
             "X".repeat(MAX_FILE_BYTES as usize),
-            Utc::now().to_rfc3339(),
-            Utc::now().to_rfc3339(),
+            Timestamp::now(),
+            Timestamp::now(),
         );
         fs::write(&p, &blob).unwrap();
         assert!(fs::metadata(&p).unwrap().len() > MAX_FILE_BYTES);
@@ -609,15 +607,36 @@ mod tests {
     }
 
     #[test]
+    fn timestamps_written_by_chrono_still_parse() {
+        // Files on disk were written by chrono's `to_rfc3339`: a `+00:00`
+        // offset, fractional seconds in 3/6/9-digit groups, or neither.
+        for raw in [
+            "2026-01-01T10:00:00+00:00",
+            "2026-01-01T10:00:00.123+00:00",
+            "2026-01-01T10:00:00.123456789+00:00",
+            "2026-01-01T10:00:00Z",
+        ] {
+            let parsed: Timestamp = serde_json::from_str(&format!("\"{raw}\"")).unwrap();
+            assert_eq!(parsed.as_second(), 1_767_261_600, "{raw}");
+        }
+    }
+
+    #[test]
     fn needs_revalidation_after_one_day() {
-        let now = Utc::now();
-        assert!(needs_revalidation(now - chrono::Duration::hours(25), now));
-        assert!(!needs_revalidation(now - chrono::Duration::hours(2), now));
+        let now = Timestamp::now();
+        assert!(needs_revalidation(
+            now - SignedDuration::from_hours(25),
+            now
+        ));
+        assert!(!needs_revalidation(
+            now - SignedDuration::from_hours(2),
+            now
+        ));
     }
 
     #[test]
     fn status_from_missing_record_is_not_supporter() {
-        let s = SupporterStatus::from_record(None, Utc::now());
+        let s = SupporterStatus::from_record(None, Timestamp::now());
         assert!(!s.is_supporter);
         assert!(s.masked_key.is_none());
     }
@@ -625,19 +644,19 @@ mod tests {
     #[test]
     fn status_from_fresh_record_unlocks() {
         let rec = lemonsqueezy_record("ABCD-1111-2222-3333", "i-1", epoch(86_400), epoch(60));
-        let s = SupporterStatus::from_record(Some(&rec), Utc::now());
+        let s = SupporterStatus::from_record(Some(&rec), Timestamp::now());
         assert!(s.is_supporter);
         assert_eq!(s.masked_key.as_deref(), Some("****-****-****-3333"));
     }
 
     #[test]
     fn status_from_stale_record_locks_but_keeps_masked_key() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = lemonsqueezy_record(
             "ZZZZ-9999-8888-7777",
             "i-2",
-            now - chrono::Duration::days(60),
-            now - chrono::Duration::days(45),
+            now - SignedDuration::from_hours(24 * 60),
+            now - SignedDuration::from_hours(24 * 45),
         );
         let s = SupporterStatus::from_record(Some(&rec), now);
         assert!(!s.is_supporter);
@@ -656,7 +675,7 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         let p = file_path(&dir);
-        let rec = lemonsqueezy_record("ABCDEFGH", "abc", Utc::now(), Utc::now());
+        let rec = lemonsqueezy_record("ABCDEFGH", "abc", Timestamp::now(), Timestamp::now());
         save(&p, &rec).unwrap();
         let loaded = load(&p).unwrap();
         assert_eq!(loaded.license_key, rec.license_key);
@@ -706,8 +725,8 @@ mod tests {
         let rec = lemonsqueezy_record(
             "ABCD-1111-2222-3333",
             "i-fresh",
-            Utc::now() - chrono::Duration::days(1),
-            Utc::now() - chrono::Duration::minutes(5),
+            Timestamp::now() - SignedDuration::from_hours(24),
+            Timestamp::now() - SignedDuration::from_mins(5),
         );
         save(&p, &rec).unwrap();
         assert!(is_supporter_now(&p));
@@ -721,8 +740,8 @@ mod tests {
         let rec = lemonsqueezy_record(
             "ZZZZ-9999-8888-7777",
             "i-stale",
-            Utc::now() - chrono::Duration::days(60),
-            Utc::now() - chrono::Duration::days(45),
+            Timestamp::now() - SignedDuration::from_hours(24 * 60),
+            Timestamp::now() - SignedDuration::from_hours(24 * 45),
         );
         save(&p, &rec).unwrap();
         assert!(!is_supporter_now(&p));
@@ -735,7 +754,7 @@ mod tests {
         // still parse and behave as Lemon Squeezy records (the only kind
         // that existed). `serde(default)` carries that contract; this
         // test fails closed if anyone removes the attribute.
-        let now = Utc::now();
+        let now = Timestamp::now();
         let body = serde_json::json!({
             "license_key": "LEGACY-KEY",
             "instance_id": "i-legacy",
@@ -761,8 +780,8 @@ mod tests {
         let rec = SupporterRecord {
             license_key: "ENT1-placeholder".to_string(),
             instance_id: String::new(),
-            activated_at: Utc::now(),
-            last_validated_at: Utc::now(),
+            activated_at: Timestamp::now(),
+            last_validated_at: Timestamp::now(),
             source: SupporterSource::Manual,
             signature: String::new(),
         };
@@ -779,43 +798,43 @@ mod tests {
 
     #[test]
     fn record_is_active_lemonsqueezy_uses_grace_window() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let fresh = lemonsqueezy_record(
             "K",
             "i",
-            now - chrono::Duration::days(2),
-            now - chrono::Duration::days(1),
+            now - SignedDuration::from_hours(24 * 2),
+            now - SignedDuration::from_hours(24),
         );
         assert!(record_is_active(&fresh, now));
         let stale = lemonsqueezy_record(
             "K",
             "i",
-            now - chrono::Duration::days(60),
-            now - chrono::Duration::days(45),
+            now - SignedDuration::from_hours(24 * 60),
+            now - SignedDuration::from_hours(24 * 45),
         );
         assert!(!record_is_active(&stale, now));
     }
 
     #[test]
     fn needs_remote_revalidation_true_for_stale_lemonsqueezy() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = lemonsqueezy_record(
             "K",
             "i",
-            now - chrono::Duration::days(2),
-            now - chrono::Duration::hours(25),
+            now - SignedDuration::from_hours(24 * 2),
+            now - SignedDuration::from_hours(25),
         );
         assert!(needs_remote_revalidation(&rec, now));
     }
 
     #[test]
     fn needs_remote_revalidation_false_for_fresh_lemonsqueezy() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = lemonsqueezy_record(
             "K",
             "i",
-            now - chrono::Duration::days(1),
-            now - chrono::Duration::hours(2),
+            now - SignedDuration::from_hours(24),
+            now - SignedDuration::from_hours(2),
         );
         assert!(!needs_remote_revalidation(&rec, now));
     }
@@ -824,12 +843,12 @@ mod tests {
     fn needs_remote_revalidation_always_false_for_manual() {
         // Manual records never round-trip to the storefront, even if
         // `last_validated_at` is ancient — the signature is what matters.
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = SupporterRecord {
             license_key: "ENT1-irrelevant".to_string(),
             instance_id: String::new(),
-            activated_at: now - chrono::Duration::days(365),
-            last_validated_at: now - chrono::Duration::days(365),
+            activated_at: now - SignedDuration::from_hours(24 * 365),
+            last_validated_at: now - SignedDuration::from_hours(24 * 365),
             source: SupporterSource::Manual,
             signature: String::new(),
         };
@@ -847,7 +866,7 @@ mod tests {
             None,
             "   ",
             "host",
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap_err();
@@ -867,7 +886,7 @@ mod tests {
             .await;
         let p = unique_temp_path("activate-ls");
         let client = reqwest::Client::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = activate_with_base(&p, &client, &server.url(), None, "LS-KEY", "host-a", now)
             .await
             .unwrap();
@@ -901,7 +920,7 @@ mod tests {
             None,
             "BAD",
             "host-b",
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap_err();
@@ -920,12 +939,12 @@ mod tests {
         let vk = sk.verifying_key();
         let license = manual::ManualLicense {
             name: "Tester".to_string(),
-            issued_at: Utc::now(),
+            issued_at: Timestamp::now(),
         };
         let token = manual::sign(&sk, &license).unwrap();
         let p = unique_temp_path("activate-manual-ok");
         let client = reqwest::Client::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = activate_with_base(
             &p,
             &client,
@@ -954,7 +973,7 @@ mod tests {
         let vk = sk.verifying_key();
         let license = manual::ManualLicense {
             name: "Tester".to_string(),
-            issued_at: Utc::now(),
+            issued_at: Timestamp::now(),
         };
         let mut token = manual::sign(&sk, &license).unwrap();
         token.push('!');
@@ -967,7 +986,7 @@ mod tests {
             Some(&vk),
             &token,
             "host-d",
-            Utc::now(),
+            Timestamp::now(),
         )
         .await
         .unwrap_err();
@@ -980,15 +999,15 @@ mod tests {
         let sk = fresh_signing_key();
         let license = manual::ManualLicense {
             name: "Contributor".to_string(),
-            issued_at: Utc::now(),
+            issued_at: Timestamp::now(),
         };
         let token = manual::sign(&sk, &license).unwrap();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let rec = SupporterRecord {
             license_key: token,
             instance_id: String::new(),
-            activated_at: now - chrono::Duration::days(730),
-            last_validated_at: now - chrono::Duration::days(365),
+            activated_at: now - SignedDuration::from_hours(24 * 730),
+            last_validated_at: now - SignedDuration::from_hours(24 * 365),
             source: SupporterSource::Manual,
             signature: String::new(),
         };
@@ -997,12 +1016,12 @@ mod tests {
         // The embedded pubkey is the placeholder, so `manual::verify`
         // rejects this — `record_is_active` returns false until a real
         // pubkey is wired in.
-        assert!(!record_is_active(&rec, Utc::now()));
+        assert!(!record_is_active(&rec, Timestamp::now()));
 
         // Tampering with the token rejects under either pubkey.
         let mut bad = rec.clone();
         bad.license_key.push('!');
-        assert!(!record_is_active(&bad, Utc::now()));
+        assert!(!record_is_active(&bad, Timestamp::now()));
     }
 
     // ----- HTTP-layer tests for activate_remote_at / validate_remote_at -----

@@ -22,14 +22,7 @@ unsound = "all"
 # (#384, #393, #406) closed when extism 1.42 moved to wasmtime 50 and
 # tauri-plugin-updater 2.14 to zip 9; cargo-deny flags a stale ignore as
 # `advisory-not-detected`, so nothing lingers here once fixed upstream.
-ignore = [
-  # RUSTSEC-2026-0543: chrono is unmaintained. An unmaintained notice, not
-  # a vulnerability; chrono is a direct dependency used across 21 files, so
-  # the migration to jiff/time is its own change.
-  # https://rustsec.org/advisories/RUSTSEC-2026-0543
-  # Tracking: https://github.com/drmowinckels/entracte/issues/408
-  "RUSTSEC-2026-0543",
-]
+ignore = []
 
 [licenses]
 version = 2
