@@ -76,12 +76,45 @@ pub async fn export_stats_csv(scheduler: tauri::State<'_, Scheduler>) -> Result<
     Ok(stats::export_csv(&events))
 }
 
-/// Seconds since the last keyboard/mouse input. Used by the overlay
-/// to drive the typing-pause feature: while the user is mid-keystroke
-/// the countdown is paused.
+/// Seconds since the last keyboard/mouse input, as the overlay's
+/// typing-pause should see them. Used by the overlay to drive the
+/// typing-pause feature: while the user is mid-keystroke the countdown
+/// is paused.
+///
+/// A confidently-locked session reports a promoted idle instead of the
+/// raw HID reading. While the screen is locked the HID idle counter can
+/// stay pinned at zero (macOS with the lid shut but the Mac awake,
+/// #425), which the raw value reports as "still typing" — so the overlay
+/// keeps the break paused for the whole lock and never fires
+/// `break_end`. The scheduler run loop already promotes idle this way
+/// when locked (`run_loop::idle_secs_with_lock`); this is the equivalent
+/// promotion for the typing-pause command.
 #[tauri::command]
 pub fn get_idle_secs() -> Result<u64, String> {
-    super::super::idle::idle_secs()
+    let raw = super::super::idle::idle_secs()?;
+    Ok(idle_secs_typing_pause(
+        raw,
+        super::super::session_lock::screen_locked(),
+    ))
+}
+
+/// Idle floor reported while the session is locked. Comfortably above
+/// the overlay's `TYPING_PAUSE_THRESHOLD_SECS` (2s, in
+/// `src/views/break-overlay/types.ts`) so a locked screen whose HID idle
+/// reads zero is never mistaken for active typing (#425).
+const LOCKED_IDLE_FLOOR_SECS: u64 = 60;
+
+/// Pure decision behind [`get_idle_secs`]: pass the raw HID idle through
+/// untouched unless the OS confidently reports the session as locked, in
+/// which case promote it to at least [`LOCKED_IDLE_FLOOR_SECS`]. `None`
+/// (lock state unknown) trusts the raw reading, mirroring
+/// `run_loop::idle_secs_with_lock`.
+fn idle_secs_typing_pause(raw_idle_secs: u64, locked: Option<bool>) -> u64 {
+    if matches!(locked, Some(true)) {
+        raw_idle_secs.max(LOCKED_IDLE_FLOOR_SECS)
+    } else {
+        raw_idle_secs
+    }
 }
 
 /// Today's accumulated screen time + the last-reminder marker.
@@ -222,6 +255,47 @@ mod tests {
         for w in writers {
             w.await.unwrap();
         }
+    }
+
+    // #425: a locked screen can pin the raw HID idle at zero (macOS lid
+    // shut, Mac awake). The overlay's typing-pause treats idle below its
+    // 2s threshold as active typing and freezes the break countdown, so
+    // the raw value would keep a locked break paused forever and never
+    // fire `break_end`. The command must promote idle while locked.
+    #[test]
+    fn locked_session_promotes_zero_idle_above_typing_threshold() {
+        let promoted = idle_secs_typing_pause(0, Some(true));
+        assert_eq!(promoted, LOCKED_IDLE_FLOOR_SECS);
+        // The whole point: it must clear the overlay's 2s typing-pause
+        // threshold so a locked screen is never read as typing.
+        assert!(
+            promoted >= 2,
+            "locked idle must clear the typing-pause threshold"
+        );
+    }
+
+    #[test]
+    fn locked_session_keeps_higher_raw_idle() {
+        // A genuinely long idle while locked is already past the floor;
+        // the promotion must not shrink it.
+        assert_eq!(idle_secs_typing_pause(600, Some(true)), 600);
+    }
+
+    #[test]
+    fn unlocked_session_passes_raw_idle_through() {
+        // The typing-pause must still engage for a real keystroke (idle
+        // below the threshold) when the screen is unlocked.
+        assert_eq!(idle_secs_typing_pause(0, Some(false)), 0);
+        assert_eq!(idle_secs_typing_pause(5, Some(false)), 5);
+    }
+
+    #[test]
+    fn unknown_lock_state_trusts_raw_idle() {
+        // `None` means we couldn't read the lock state (e.g. Wayland);
+        // trust the HID reading rather than falsely promoting, mirroring
+        // `run_loop::idle_secs_with_lock`.
+        assert_eq!(idle_secs_typing_pause(0, None), 0);
+        assert_eq!(idle_secs_typing_pause(42, None), 42);
     }
 }
 
