@@ -507,7 +507,7 @@ jobs:
         # compromised tag could exfiltrate the GITHUB_TOKEN or
         # replace artifacts on the draft release. Update via
         # dependabot.yml.
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           draft: true
           # Restated, not inherited: softprops keeps the release's existing
@@ -618,7 +618,7 @@ jobs:
           ls -la signed
 
       # SHA-pinned: uploads to the GitHub release. Update via dependabot.
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           draft: true
           # See the note on the latest.json uploader above.
